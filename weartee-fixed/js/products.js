@@ -28,7 +28,7 @@ const products = [
     image: "weartee-images/Cambodian Stretchy Maxi Skirt.jpeg",
     name: "Cambodian Stretchy Maxi Skirt",
     rating: { star: 4.4, count: 58 },
-    price: 14000,
+    price: 11500,
     category: "skirts",
   },
   {
@@ -36,7 +36,7 @@ const products = [
     image: "weartee-images/Classy Vintage Off Shoulder Top.jpeg",
     name: "Classy Vintage Off Shoulder Top",
     rating: { star: 4.3, count: 37 },
-    price: 15000,
+    price: 12000,
     category: "tops",
   },
   {
@@ -60,7 +60,7 @@ const products = [
     image: "weartee-images/Fake Two Piece Lace Bottom Top.jpeg",
     name: "Fake Two Piece Lace Bottom Top",
     rating: { star: 4.6, count: 73 },
-    price: 12000,
+    price: 10000,
     category: "tops",
   },
   {
@@ -68,7 +68,7 @@ const products = [
     image: "weartee-images/Long Sleeve Bow Top.jpeg",
     name: "Long Sleeve Bow Top",
     rating: { star: 4.4, count: 51 },
-    price: 15000,
+    price: 11000,
     category: "tops",
   },
   {
@@ -76,7 +76,7 @@ const products = [
     image: "weartee-images/Long sleeve button down shirt drawstring back.jpeg",
     name: "Long Sleeve Button Down Shirt Drawstring Back",
     rating: { star: 4.5, count: 64 },
-    price: 15000,
+    price: 13000,
     category: "tops",
   },
   {
@@ -84,7 +84,7 @@ const products = [
     image: "weartee-images/Long Sleeve Lace Corset Top.jpeg",
     name: "Long Sleeve Lace Corset Top",
     rating: { star: 4.3, count: 33 },
-    price: 13000,
+    price: 10000,
     category: "tops",
   },
   {
@@ -148,7 +148,7 @@ const products = [
     image: "weartee-images/Plaid Armless Shirt.jpeg",
     name: "Plaid Armless Shirt",
     rating: { star: 4.6, count: 57 },
-    price: 18000,
+    price: 13000,
     category: "tops",
   },
   {
@@ -180,7 +180,7 @@ const products = [
     image: "weartee-images/Scrunched waist midi dress.jpeg",
     name: "Scrunched Waist Midi Dress",
     rating: { star: 4.5, count: 43 },
-    price: 23000,
+    price: 13000,
     category: "dresses",
   },
   {
@@ -244,7 +244,7 @@ const products = [
     image: "weartee-images/Stripped maxi skirt.jpeg",
     name: "Stripped Maxi Skirt",
     rating: { star: 4.5, count: 38 },
-    price: 8000,
+    price: 9000,
     category: "skirts",
   },
   {
