@@ -7,7 +7,7 @@
   --pink-400: #d998a5;
   --pink-300: #e8aeb8;
   --pink-100: #f7dde3;
-  --pink-50: #FBEF2F2;
+  --pink-50: #fbf0f2;
   --brown-900: #3b2b26;
   --brown-800: #4a362f;
   --brown-700: #5c4033;
@@ -61,6 +61,25 @@ img {
 a {
   color: inherit;
   text-decoration: none;
+}
+
+:focus-visible {
+  outline: 3px solid var(--pink-600);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 ul {
   list-style: none;
@@ -558,6 +577,42 @@ h3,
   letter-spacing: 0.25em;
   color: var(--brown-300);
   font-size: 0.95rem;
+}
+
+/* ---------- Shopping reassurance ---------- */
+.home-assurances {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid rgba(183, 110, 121, 0.14);
+  border-radius: 22px;
+  background: linear-gradient(120deg, var(--pink-50), var(--white));
+}
+.home-assurance {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  padding: 14px 12px;
+  text-align: center;
+}
+.home-assurance-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--pink-600);
+}
+.home-assurance h3 {
+  color: var(--brown-900);
+  font-size: 1.05rem;
+}
+.home-assurance p {
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 /* ---------- Category chips ---------- */
@@ -2339,6 +2394,13 @@ body {
   .cat-strip {
     grid-template-columns: repeat(3, 1fr);
   }
+  .home-assurances {
+    gap: 8px;
+    padding: 12px;
+  }
+  .home-assurance {
+    padding: 12px 6px;
+  }
 
   .shop-layout {
     grid-template-columns: 1fr;
@@ -2435,6 +2497,25 @@ body {
   }
   .cat-strip {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .home-assurances {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: 8px 16px;
+  }
+  .home-assurance {
+    grid-template-columns: 48px 1fr;
+    justify-items: start;
+    align-items: center;
+    column-gap: 14px;
+    text-align: left;
+    padding: 14px 4px;
+  }
+  .home-assurance-icon {
+    grid-row: span 2;
+  }
+  .home-assurance p {
+    grid-column: 2;
   }
 
   .carousel {

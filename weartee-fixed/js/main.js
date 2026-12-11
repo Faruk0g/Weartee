@@ -278,8 +278,11 @@ function categoryLabel(slug) {
 }
 
 function productCard(product) {
+  const cardImage =
+    product.id === "f81c25e7-8d1a-4f6c-9b9e-2a5d8f1c6bd7"
+      ? "weartee-images/saint-meri-leopard-top-card.jpeg"
+      : product.image;
   const badges = [];
-  if (product.isNew) badges.push('<span class="badge badge-new">New</span>');
   if (product.stock != null) {
     badges.push(
       product.stock > 0
@@ -292,7 +295,7 @@ function productCard(product) {
   <article class="product-card">
     <div class="pc-media">
       <a href="product.html?id=${product.id}" aria-label="${product.name}">
-        <img src="${product.image}" alt="${product.name}" loading="lazy" data-guard>
+        <img src="${cardImage}" alt="${product.name}" loading="lazy" data-guard>
       </a>
       <div class="pc-badges">${badges.join("")}</div>
     </div>

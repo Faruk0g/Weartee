@@ -381,7 +381,6 @@ const SIZE_OVERRIDES = {};
 products.forEach((p, i) => {
   p.sizes = SIZE_OVERRIDES[p.id] || [...DEFAULT_SIZES];
   p.colors = COLOR_OVERRIDES[p.id] || ["multi"];
-  p.isNew = i >= products.length - 8;
   p.image = String(p.image || "").replace(/ /g, "%20");
   p._index = i;
 });
