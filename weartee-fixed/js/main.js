@@ -398,6 +398,86 @@ const ICONS = {
   grid: `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>`,
 };
 
+function wireProductSearch() {
+  document.querySelectorAll(".nav-search").forEach((form) => {
+    const input = form.querySelector('input[name="search"]');
+    const suggestions = document.getElementById(input?.getAttribute("aria-controls"));
+    if (!input || !suggestions) return;
+
+    const close = () => {
+      suggestions.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+    };
+
+    input.addEventListener("input", () => {
+      const query = input.value.trim().toLowerCase();
+      suggestions.replaceChildren();
+      if (query.length < 2) {
+        close();
+        return;
+      }
+
+      const matches = products
+        .filter((product) =>
+          `${product.name} ${categoryLabel(product.category)}`
+            .toLowerCase()
+            .includes(query),
+        )
+        .slice(0, 5);
+
+      if (!matches.length) {
+        const empty = document.createElement("div");
+        empty.className = "search-suggestion-empty";
+        empty.textContent = "No matching styles. Press Enter to search all.";
+        suggestions.append(empty);
+      } else {
+        matches.forEach((product) => {
+          const link = document.createElement("a");
+          link.href = `product.html?id=${encodeURIComponent(product.id)}`;
+          link.setAttribute("role", "option");
+          link.textContent = product.name;
+          suggestions.append(link);
+        });
+      }
+
+      suggestions.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    });
+
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" && !suggestions.hidden) {
+        const first = suggestions.querySelector("a");
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      } else if (event.key === "Escape") {
+        close();
+      }
+    });
+
+    suggestions.addEventListener("keydown", (event) => {
+      const links = [...suggestions.querySelectorAll("a")];
+      const index = links.indexOf(document.activeElement);
+      if (event.key === "ArrowDown" && index < links.length - 1) {
+        event.preventDefault();
+        links[index + 1].focus();
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        if (index <= 0) input.focus();
+        else links[index - 1].focus();
+      } else if (event.key === "Escape") {
+        close();
+        input.focus();
+      }
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!form.contains(event.target)) close();
+    });
+  });
+}
+
 function renderChrome() {
   const page = document.body.dataset.page || "";
 
@@ -425,7 +505,8 @@ function renderChrome() {
       <div class="nav-actions">
         <form class="nav-search" role="search" action="shop.html" method="get">
           <button class="nav-search-submit" type="submit" aria-label="Search products">${ICONS.search}</button>
-          <input type="search" name="search" placeholder="Search styles..." aria-label="Search products">
+          <input type="search" name="search" placeholder="Search styles..." aria-label="Search products" aria-autocomplete="list" aria-expanded="false" aria-controls="desktopSearchSuggestions">
+          <div class="search-suggestions" id="desktopSearchSuggestions" role="listbox" hidden></div>
         </form>
         <button class="icon-btn search-toggle" id="searchToggle" aria-label="Search" aria-expanded="false">${ICONS.search}</button>
         <a class="icon-btn" href="cart.html" aria-label="Cart">${ICONS.cart}<span class="cart-count" style="display:none">0</span></a>
@@ -435,7 +516,8 @@ function renderChrome() {
     <div class="mobile-search" id="mobileSearch">
       <form class="nav-search" role="search" action="shop.html" method="get">
         <button class="nav-search-submit" type="submit" aria-label="Search products">${ICONS.search}</button>
-        <input type="search" name="search" placeholder="Search styles..." aria-label="Search products">
+        <input type="search" name="search" placeholder="Search styles..." aria-label="Search products" aria-autocomplete="list" aria-expanded="false" aria-controls="mobileSearchSuggestions">
+        <div class="search-suggestions" id="mobileSearchSuggestions" role="listbox" hidden></div>
       </form>
     </div>
   </header>`;
@@ -564,6 +646,7 @@ document.addEventListener("cart:changed", () => {
 
 document.addEventListener("DOMContentLoaded", async () => {
   renderChrome();
+  wireProductSearch();
   guardImages(document);
   if (window.WearteeAPI) {
     await Cart.pullFromServer();
