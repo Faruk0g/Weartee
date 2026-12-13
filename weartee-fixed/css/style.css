@@ -382,7 +382,18 @@ h3,
 }
 .nav-search svg {
   flex-shrink: 0;
+  color: currentColor;
+}
+.nav-search-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
   color: var(--muted);
+  transition: color 0.2s;
+}
+.nav-search-submit:hover {
+  color: var(--pink-600);
 }
 .nav-search input {
   border: none;

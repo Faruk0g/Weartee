@@ -424,17 +424,17 @@ function renderChrome() {
       <nav class="nav-links" aria-label="Main">${navLinks}</nav>
       <div class="nav-actions">
         <form class="nav-search" role="search" action="shop.html" method="get">
-          ${ICONS.search}
+          <button class="nav-search-submit" type="submit" aria-label="Search products">${ICONS.search}</button>
           <input type="search" name="search" placeholder="Search styles..." aria-label="Search products">
         </form>
-        <button class="icon-btn search-toggle" id="searchToggle" aria-label="Search">${ICONS.search}</button>
+        <button class="icon-btn search-toggle" id="searchToggle" aria-label="Search" aria-expanded="false">${ICONS.search}</button>
         <a class="icon-btn" href="cart.html" aria-label="Cart">${ICONS.cart}<span class="cart-count" style="display:none">0</span></a>
         <a class="icon-btn" href="account.html" aria-label="Account">${ICONS.user}</a>
       </div>
     </div>
     <div class="mobile-search" id="mobileSearch">
       <form class="nav-search" role="search" action="shop.html" method="get">
-        ${ICONS.search}
+        <button class="nav-search-submit" type="submit" aria-label="Search products">${ICONS.search}</button>
         <input type="search" name="search" placeholder="Search styles..." aria-label="Search products">
       </form>
     </div>
@@ -539,9 +539,10 @@ function renderChrome() {
   const mobileSearch = document.getElementById("mobileSearch");
   if (searchToggle && mobileSearch) {
     searchToggle.addEventListener("click", () => {
-      mobileSearch.classList.toggle("open");
+      const isOpen = mobileSearch.classList.toggle("open");
+      searchToggle.setAttribute("aria-expanded", String(isOpen));
       const input = mobileSearch.querySelector("input");
-      if (mobileSearch.classList.contains("open")) input.focus();
+      if (isOpen) input.focus();
     });
   }
 

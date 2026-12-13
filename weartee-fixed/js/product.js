@@ -94,7 +94,10 @@ document.addEventListener("DOMContentLoaded", () => {
   updateInventoryDisplay();
 
   const img = document.getElementById("pdImage");
-  img.src = product.image;
+  img.src =
+    product.id === "f81c25e7-8d1a-4f6c-9b9e-2a5d8f1c6bd7"
+      ? "weartee-images/saint-meri-leopard-top-card.jpeg"
+      : product.image;
   img.alt = product.name;
 
   document.getElementById("pdName").textContent = product.name;
