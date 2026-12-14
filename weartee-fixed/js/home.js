@@ -6,8 +6,14 @@ document.addEventListener("DOMContentLoaded", () => {
   ];
   const img1 = document.getElementById("heroImg1");
   const img2 = document.getElementById("heroImg2");
-  if (img1) img1.src = heroPicks[0] ? heroPicks[0].image : PLACEHOLDER;
-  if (img2) img2.src = heroPicks[1] ? heroPicks[1].image : PLACEHOLDER;
+  if (img1) {
+    img1.src = heroPicks[0] ? heroPicks[0].image : PLACEHOLDER;
+    img1.alt = heroPicks[0]?.name || "WEARTEE featured style";
+  }
+  if (img2) {
+    img2.src = heroPicks[1] ? heroPicks[1].image : PLACEHOLDER;
+    img2.alt = heroPicks[1]?.name || "WEARTEE featured style";
+  }
   guardImages(document);
 
   // Category strip
