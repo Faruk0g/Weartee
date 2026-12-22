@@ -593,6 +593,17 @@ function renderChrome() {
   document.body.insertAdjacentHTML("afterbegin", navbar);
   document.body.insertAdjacentHTML("beforeend", footer);
 
+  const mainContent = document.querySelector("main");
+  if (mainContent) {
+    if (!mainContent.id) mainContent.id = "main-content";
+    mainContent.tabIndex = -1;
+    const skipLink = document.createElement("a");
+    skipLink.className = "skip-link";
+    skipLink.href = `#${mainContent.id}`;
+    skipLink.textContent = "Skip to main content";
+    document.body.prepend(skipLink);
+  }
+
   const menuBtn = document.getElementById("menuBtn");
   if (menuBtn) {
     menuBtn.addEventListener("click", () => {
