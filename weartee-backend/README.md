@@ -79,6 +79,16 @@ reserved quantity in the same transaction, and sends a cancellation email. If
 payment was already marked Paid, the admin needs to arrange the refund through
 the payment provider and can mark it Refunded in the order detail.
 
+## Paystack card payments
+
+Before deploying Paystack changes, run
+`migrations/20261224_paystack_payment_verification.sql` in Supabase SQL Editor.
+Set `PAYSTACK_SECRET_KEY` in Render. Use a Paystack test secret first, then
+replace it with the live secret when the Paystack account is ready. Configure
+the Paystack webhook URL as `https://YOUR-RENDER-DOMAIN/api/webhooks/paystack`.
+The server initializes and verifies payments, checks amount, currency, email,
+and reference, and expires unpaid checkout reservations after 30 minutes.
+
 ## Admin product catalog
 
 In `admin.html`, open **Products / stock** to add a product with an uploaded

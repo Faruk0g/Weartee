@@ -48,6 +48,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("odDate").textContent =
     `Placed ${formatDate(order.date)}`;
   document.getElementById("odStatus").innerHTML = statusBadge(order.status);
+  if (params.get("payment") === "success") {
+    Cart.clear();
+    Cart.clearPendingCheckout();
+  }
 
   if (params.get("placed") === "1") {
     document.getElementById("successBanner").innerHTML = `
@@ -59,6 +63,10 @@ document.addEventListener("DOMContentLoaded", async () => {
           <h3>${
             order.status === "Cancelled"
               ? "This order was cancelled"
+              : params.get("payment") === "success"
+                ? "Payment confirmed — your order is awaiting processing"
+                : params.get("payment") === "verification-error"
+                  ? "We’re still checking your payment"
               : order.payment === "Bank Transfer"
                 ? "Order received — transfer required"
                 : order.status === "Pending"
@@ -67,7 +75,13 @@ document.addEventListener("DOMContentLoaded", async () => {
           }</h3>
           <p>${
             order.status === "Cancelled"
-              ? "If you did not request this cancellation, contact weartee.ng@gmail.com."
+              ? order.paymentStatus === "Refund Required" || order.paymentStatus === "Paid"
+                ? "Your card payment needs a refund. Contact weartee.ng@gmail.com for help."
+                : "If you did not request this cancellation, contact weartee.ng@gmail.com."
+              : params.get("payment") === "success"
+                ? "Paystack confirmed your payment. Weartee will confirm and process the order shortly."
+                : params.get("payment") === "verification-error"
+                  ? "Please refresh this page shortly. Contact weartee.ng@gmail.com if the payment status does not update."
               : order.payment === "Bank Transfer"
                 ? "Complete the bank transfer using the instructions below. We will verify your payment before processing the order."
                 : order.status === "Pending"
@@ -86,7 +100,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         <span class="sb-ico">!</span>
         <div>
           <h3>Order cancelled</h3>
-          <p>${order.paymentStatus === "Paid" ? "Any reserved stock has been returned. Contact weartee.ng@gmail.com to arrange a refund." : "Any reserved stock has been returned to the available inventory."}</p>
+          <p>${["Paid", "Refund Required"].includes(order.paymentStatus) ? "Any reserved stock has been returned. Contact weartee.ng@gmail.com to arrange a refund." : "Any reserved stock has been returned to the available inventory."}</p>
         </div>
       </div>`;
   } else {

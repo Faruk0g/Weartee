@@ -1,5 +1,6 @@
 require("./env");
 const http = require("http");
+const https = require("https");
 const { URL } = require("url");
 const crypto = require("crypto");
 const { notifyOrder } = require("./mail");
@@ -232,6 +233,263 @@ function normalizeCartItems(rawItems, products) {
   return { items };
 }
 
+async function createOrderFromCheckout(req, body, paymentOverride) {
+  const user = await authUser(req);
+  const shipping = body.shipping || {};
+  const name = String(shipping.name || user?.name || "").trim();
+  const email = String(shipping.email || user?.email || "")
+    .trim()
+    .toLowerCase();
+  const phone = String(shipping.phone || user?.phone || "").trim();
+  const address = String(shipping.address || "").trim();
+  const city = String(shipping.city || "").trim();
+  const state = String(shipping.state || "").trim();
+
+  if (name.length < 2) throw httpError(400, "Full name required");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw httpError(400, "Valid email required");
+  }
+  if (phone.length < 7) throw httpError(400, "Phone required");
+  if (address.length < 4 || city.length < 2 || !state) {
+    throw httpError(400, "Complete shipping address required");
+  }
+
+  const payment = paymentOverride || (
+    ["Card", "Bank Transfer", "Pay on Delivery"].includes(body.payment)
+      ? body.payment
+      : "Pay on Delivery"
+  );
+  const [products, meta] = await Promise.all([
+    store.listProducts(),
+    store.getMeta(),
+  ]);
+  const packed = sanitizeItems(body.items, products);
+  if (packed.error) throw httpError(400, packed.error);
+
+  const money = pricing(packed.items, meta, state);
+  const order = {
+    id: "",
+    date: new Date().toISOString(),
+    status: "Pending",
+    userId: user?.id || null,
+    items: packed.items,
+    shipping: {
+      name,
+      email,
+      phone,
+      address,
+      city,
+      state,
+      note: String(shipping.note || "").slice(0, 400),
+    },
+    payment,
+    paymentStatus:
+      payment === "Bank Transfer"
+        ? "Awaiting Transfer"
+        : payment === "Pay on Delivery"
+          ? "Due on Delivery"
+          : "Pending",
+    subtotal: money.subtotal,
+    shippingFee: money.shippingFee,
+    total: money.total,
+  };
+  Object.assign(order, await store.createOrder(order));
+
+  if (user) {
+    try {
+      await store.saveUser({ ...user, name, email, phone, address, city, state });
+    } catch (err) {
+      console.warn("Could not update profile after order:", err.message);
+    }
+  }
+  return order;
+}
+
+function readRawBody(req, maxSize = 1_000_000) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxSize) {
+        reject(httpError(413, "Body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+function paystackRequest(method, path, payload) {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!secret) throw httpError(503, "Card payments are not configured yet");
+  const requestBody = payload ? Buffer.from(JSON.stringify(payload)) : null;
+  return new Promise((resolve, reject) => {
+    const request = https.request(
+      {
+        hostname: "api.paystack.co",
+        path,
+        method,
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          Accept: "application/json",
+          ...(requestBody
+            ? {
+                "Content-Type": "application/json",
+                "Content-Length": requestBody.length,
+              }
+            : {}),
+        },
+        timeout: 15_000,
+      },
+      (response) => {
+        const chunks = [];
+        response.on("data", (chunk) => chunks.push(chunk));
+        response.on("end", () => {
+          let result;
+          try {
+            result = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          } catch {
+            return reject(httpError(502, "Payment provider returned an invalid response"));
+          }
+          if (response.statusCode < 200 || response.statusCode >= 300 || !result.status) {
+            return reject(httpError(502, result.message || "Paystack request failed"));
+          }
+          resolve(result.data);
+        });
+      },
+    );
+    request.on("timeout", () => request.destroy(httpError(504, "Paystack request timed out")));
+    request.on("error", (err) => reject(err.status ? err : httpError(502, "Could not reach Paystack")));
+    if (requestBody) request.write(requestBody);
+    request.end();
+  });
+}
+
+async function markPaystackPaymentPaid(orderId) {
+  return store.markPaystackPaid(orderId);
+}
+
+function publicOrigin(req) {
+  const host = String(
+    req.headers["x-forwarded-host"] || req.headers.host || "",
+  )
+    .split(",")[0]
+    .trim();
+  if (!host || /[\s/\\]/.test(host)) throw httpError(400, "Invalid site host");
+  const forwarded = String(req.headers["x-forwarded-proto"] || "https")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  const protocol = IS_PROD ? "https" : forwarded === "https" ? "https" : "http";
+  return `${protocol}://${host}`;
+}
+
+function redirect(res, location) {
+  res.writeHead(303, { Location: location, "Cache-Control": "no-store" });
+  res.end();
+}
+
+function paystackSignatureMatches(rawBody, signature) {
+  const secret = process.env.PAYSTACK_SECRET_KEY || "";
+  if (!secret || !/^[a-f0-9]{128}$/i.test(String(signature || ""))) return false;
+  const expected = crypto
+    .createHmac("sha512", secret)
+    .update(rawBody)
+    .digest("hex");
+  const expectedBytes = Buffer.from(expected, "hex");
+  const suppliedBytes = Buffer.from(String(signature), "hex");
+  return (
+    expectedBytes.length === suppliedBytes.length &&
+    crypto.timingSafeEqual(expectedBytes, suppliedBytes)
+  );
+}
+
+async function verifyAndApplyPaystackPayment(reference) {
+  const order = await store.getOrder(reference);
+  if (!order || order.paymentProvider !== "Paystack" || order.paymentReference !== reference) {
+    throw httpError(404, "Payment order not found");
+  }
+  const transaction = await paystackRequest(
+    "GET",
+    `/transaction/verify/${encodeURIComponent(reference)}`,
+  );
+  const paidSuccessfully = transaction.status === "success";
+  const validPayment =
+    paidSuccessfully &&
+    transaction.reference === order.paymentReference &&
+    transaction.currency === "NGN" &&
+    Number(transaction.amount) === Math.round(Number(order.total) * 100) &&
+    String(transaction.customer?.email || "").trim().toLowerCase() ===
+      String(order.shipping?.email || "").trim().toLowerCase();
+
+  if (validPayment) {
+    const updated = await markPaystackPaymentPaid(reference);
+    if (
+      updated.status === "Cancelled" &&
+      updated.paymentStatus === "Refund Required" &&
+      order.paymentStatus !== "Refund Required"
+    ) {
+      await notifyOrder(updated, {
+        status: "Cancelled",
+        message: "Paystack reported a successful payment after this order was cancelled. Please contact us to arrange a refund.",
+      });
+      return { order: updated, result: "refund-required" };
+    }
+    return { order: updated, result: updated.paymentStatus === "Paid" ? "success" : "failed" };
+  }
+
+  const cancelled = await store.cancelOrder(reference, {
+    expectedPaymentStatus: "Awaiting Payment",
+  });
+  if (paidSuccessfully) {
+    const needsRefund = await markPaystackPaymentPaid(reference);
+    if (needsRefund.paymentStatus === "Refund Required") {
+      await notifyOrder(needsRefund, {
+        status: "Cancelled",
+        message: "A successful payment did not match the expected order amount or customer. Please contact us to arrange a refund.",
+      });
+      return { order: needsRefund, result: "refund-required" };
+    }
+  }
+  if (cancelled.status === "Cancelled" && cancelled.paymentStatus === "Cancelled") {
+    cancelled.paymentStatus = "Failed";
+    await store.saveOrder(cancelled);
+  }
+  return { order: cancelled, result: "failed" };
+}
+
+async function expireUnpaidPaystackOrders() {
+  if (!process.env.PAYSTACK_SECRET_KEY) return;
+  const cutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const orders = await store.listAllOrders();
+  for (const order of orders) {
+    if (
+      order.status !== "Pending" ||
+      order.paymentProvider !== "Paystack" ||
+      order.paymentStatus !== "Awaiting Payment" ||
+      !order.paymentStartedAt ||
+      Date.parse(order.paymentStartedAt) >= Date.parse(cutoff)
+    ) {
+      continue;
+    }
+    const expired = await store.cancelOrder(order.id, {
+      expectedPaymentStatus: "Awaiting Payment",
+      startedBefore: cutoff,
+      expired: true,
+    });
+    if (expired.status === "Cancelled" && expired.paymentStatus === "Expired") {
+      await notifyOrder(expired, {
+        status: "Cancelled",
+        message: "The card payment session expired without confirmation. Reserved stock has been returned. You can place a new order if you still want these items.",
+      });
+    }
+  }
+}
+
 async function handle(req, res) {
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
@@ -292,6 +550,82 @@ async function handle(req, res) {
             process.env.TRANSFER_PROOF_EMAIL || "weartee.ng@gmail.com",
         },
       });
+    }
+
+    if (method === "POST" && path === "/api/payments/paystack/initialize") {
+      if (!process.env.PAYSTACK_SECRET_KEY) {
+        return send(res, 503, { error: "Card payments are not configured yet" });
+      }
+      const body = await readBody(req);
+      const order = await createOrderFromCheckout(req, body, "Card");
+      order.paymentProvider = "Paystack";
+      order.paymentReference = order.id;
+      order.paymentStatus = "Awaiting Payment";
+      order.paymentStartedAt = new Date().toISOString();
+      await store.saveOrder(order);
+      try {
+        const session = await paystackRequest("POST", "/transaction/initialize", {
+          email: order.shipping.email,
+          amount: Math.round(order.total * 100),
+          currency: "NGN",
+          reference: order.paymentReference,
+          callback_url: `${publicOrigin(req)}/api/payments/paystack/callback`,
+          metadata: { orderId: order.id },
+        });
+        return send(res, 201, {
+          authorizationUrl: session.authorization_url,
+          order,
+        });
+      } catch (err) {
+        const cancelled = await store.cancelOrder(order.id, {
+          expectedPaymentStatus: "Awaiting Payment",
+        });
+        if (cancelled.status === "Cancelled" && cancelled.paymentStatus === "Cancelled") {
+          cancelled.paymentStatus = "Failed";
+          await store.saveOrder(cancelled);
+        }
+        throw err;
+      }
+    }
+
+    if (method === "GET" && path === "/api/payments/paystack/callback") {
+      const reference =
+        url.searchParams.get("reference") || url.searchParams.get("trxref") || "";
+      if (!reference) {
+        return redirect(res, "/checkout.html?payment=failed");
+      }
+      let result = "verification-error";
+      try {
+        const applied = await verifyAndApplyPaystackPayment(reference);
+        result = applied.result;
+      } catch (err) {
+        console.error("Paystack callback verification failed:", err.message);
+      }
+      return redirect(
+        res,
+        `/order-details.html?id=${encodeURIComponent(reference)}&placed=1&payment=${encodeURIComponent(result)}`,
+      );
+    }
+
+    if (method === "POST" && path === "/api/webhooks/paystack") {
+      const rawBody = await readRawBody(req);
+      if (!paystackSignatureMatches(rawBody, req.headers["x-paystack-signature"])) {
+        return send(res, 401, { error: "Invalid Paystack signature" });
+      }
+      let event;
+      try {
+        event = JSON.parse(rawBody.toString("utf8"));
+      } catch {
+        return send(res, 400, { error: "Invalid webhook body" });
+      }
+      if (event.event === "charge.success" && event.data?.reference) {
+        const reference = String(event.data.reference);
+        const matchingOrder = await store.getOrder(reference);
+        if (matchingOrder?.paymentProvider === "Paystack") {
+          await verifyAndApplyPaystackPayment(reference);
+        }
+      }
+      return send(res, 200, { received: true });
     }
 
     if (method === "GET" && path === "/api/products") {
@@ -399,86 +733,12 @@ async function handle(req, res) {
 
     if (method === "POST" && path === "/api/orders") {
       const body = await readBody(req);
-      const user = await authUser(req);
-      const shipping = body.shipping || {};
-      const name = String(shipping.name || user?.name || "").trim();
-      const email = String(shipping.email || user?.email || "")
-        .trim()
-        .toLowerCase();
-      const phone = String(shipping.phone || user?.phone || "").trim();
-      const address = String(shipping.address || "").trim();
-      const city = String(shipping.city || "").trim();
-      const state = String(shipping.state || "").trim();
-
-      if (name.length < 2)
-        return send(res, 400, { error: "Full name required" });
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return send(res, 400, { error: "Valid email required" });
+      if (body.payment === "Card") {
+        return send(res, 400, {
+          error: "Card checkout must be started through the secure Paystack flow",
+        });
       }
-      if (phone.length < 7) return send(res, 400, { error: "Phone required" });
-      if (address.length < 4 || city.length < 2 || !state) {
-        return send(res, 400, { error: "Complete shipping address required" });
-      }
-
-      const payment = ["Card", "Bank Transfer", "Pay on Delivery"].includes(
-        body.payment,
-      )
-        ? body.payment
-        : "Pay on Delivery";
-
-      const [products, meta] = await Promise.all([
-        store.listProducts(),
-        store.getMeta(),
-      ]);
-      const packed = sanitizeItems(body.items, products);
-      if (packed.error) return send(res, 400, { error: packed.error });
-
-      const money = pricing(packed.items, meta, state);
-      const order = {
-        id: "",
-        date: new Date().toISOString(),
-        status: "Pending",
-        userId: user?.id || null,
-        items: packed.items,
-        shipping: {
-          name,
-          email,
-          phone,
-          address,
-          city,
-          state,
-          note: String(shipping.note || "").slice(0, 400),
-        },
-        payment,
-        paymentStatus:
-          payment === "Bank Transfer"
-            ? "Awaiting Transfer"
-            : payment === "Pay on Delivery"
-              ? "Due on Delivery"
-              : "Pending",
-        subtotal: money.subtotal,
-        shippingFee: money.shippingFee,
-        total: money.total,
-      };
-
-      Object.assign(order, await store.createOrder(order));
-
-      if (user) {
-        try {
-          await store.saveUser({
-            ...user,
-            name,
-            email,
-            phone,
-            address,
-            city,
-            state,
-          });
-        } catch (err) {
-          // the order is already saved, so a profile update problem must not fail it
-          console.warn("Could not update profile after order:", err.message);
-        }
-      }
+      const order = await createOrderFromCheckout(req, body);
       return send(res, 201, { order });
     }
 
@@ -581,7 +841,7 @@ async function handle(req, res) {
           const cancelledOrder = await store.cancelOrder(id);
           if (prevStatus === "Cancelled" && body.paymentStatus !== undefined) {
             const allowedRefundStatuses = ["Paid", "Refund Required", "Refunded"];
-            const allowedUnpaidStatuses = ["Cancelled"];
+            const allowedUnpaidStatuses = ["Cancelled", "Failed", "Expired"];
             const allowed = cancelledOrder.paymentStatus === "Paid" ||
               ["Refund Required", "Refunded"].includes(cancelledOrder.paymentStatus)
               ? allowedRefundStatuses
@@ -621,7 +881,7 @@ async function handle(req, res) {
           order.payment === "Bank Transfer"
             ? ["Awaiting Transfer", "Paid"]
             : order.payment === "Card"
-              ? ["Pending", "Paid"]
+              ? ["Awaiting Payment", "Pending", ...(order.paymentStatus === "Paid" ? ["Paid"] : [])]
               : ["Due on Delivery", "Paid"];
         const paymentStatus = String(body.paymentStatus || "");
         if (!allowedPaymentStatuses.includes(paymentStatus)) {
@@ -985,6 +1245,16 @@ store
       console.log(`Admin:   http://localhost:${PORT}/admin.html`);
       console.log(`Health:  http://localhost:${PORT}/api/health`);
     });
+    if (process.env.PAYSTACK_SECRET_KEY) {
+      expireUnpaidPaystackOrders().catch((err) =>
+        console.error("Could not expire abandoned Paystack orders:", err.message),
+      );
+      setInterval(() => {
+        expireUnpaidPaystackOrders().catch((err) =>
+          console.error("Could not expire abandoned Paystack orders:", err.message),
+        );
+      }, 5 * 60 * 1000).unref();
+    }
   })
   .catch((err) => {
     console.error("Startup failed:", err.message);

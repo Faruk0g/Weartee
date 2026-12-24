@@ -194,12 +194,12 @@ function openOrder(id) {
     order.status === "Cancelled"
       ? ["Paid", "Refund Required", "Refunded"].includes(order.paymentStatus)
         ? ["Paid", "Refund Required", "Refunded"]
-        : ["Cancelled"]
+        : [...new Set(["Cancelled", ...(["Failed", "Expired"].includes(order.paymentStatus) ? [order.paymentStatus] : [])])]
       : order.payment === "Bank Transfer"
       ? ["Awaiting Transfer", "Paid"]
       : order.payment === "Pay on Delivery"
         ? ["Due on Delivery", "Paid"]
-        : ["Pending", "Paid"];
+        : ["Awaiting Payment", "Pending", ...(order.paymentStatus === "Paid" ? ["Paid"] : [])];
   $("detailPaymentStatus").innerHTML = paymentStatuses
     .map((status) => `<option value="${status}">${status}</option>`)
     .join("");

@@ -176,40 +176,34 @@ async function placeOrder() {
     return submitOrder(payload, btn, btnLabel);
   }
 
-  if (!window.PaystackPop || !window.WEARTEE_PAYSTACK_PUBLIC_KEY) {
-    toast("Card payment isn't set up yet — please choose another method.");
+  if (btn) btn.textContent = "Opening secure payment…";
+  try {
+    if (!window.WearteeAPI) throw new Error("Shop is not connected to the server");
+    const res = await window.WearteeAPI.api(
+      "/api/payments/paystack/initialize",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
+    Orders.add(res.order);
+    const profile = Profile.get();
+    profile.name = res.order.shipping.name;
+    profile.email = res.order.shipping.email;
+    profile.phone = res.order.shipping.phone;
+    profile.address = res.order.shipping.address;
+    profile.city = res.order.shipping.city;
+    profile.state = res.order.shipping.state;
+    Profile.save(profile);
+    window.location.assign(res.authorizationUrl);
+  } catch (err) {
+    console.warn("Paystack checkout could not start", err);
+    toast(err.status ? err.message : "Could not reach the payment service. Please try again.");
     if (btn) {
       btn.disabled = false;
       btn.textContent = btnLabel;
     }
-    return;
   }
-
-  const subtotal = Cart.lineSubtotal(items);
-  const shipping = Cart.lineShipping(items, payload.shipping.state);
-  const totalNaira = subtotal + shipping;
-  const reference =
-    "wt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
-
-  const handler = PaystackPop.setup({
-    key: window.WEARTEE_PAYSTACK_PUBLIC_KEY,
-    email: payload.shipping.email,
-    amount: Math.round(totalNaira * 100), // Paystack expects kobo
-    currency: "NGN",
-    ref: reference,
-    callback: function (response) {
-      payload.paystackReference = response.reference;
-      submitOrder(payload, btn, btnLabel);
-    },
-    onClose: function () {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = btnLabel;
-      }
-      toast("Payment window closed — your card was not charged.");
-    },
-  });
-  handler.openIframe();
 }
 
 document.addEventListener("DOMContentLoaded", () => {

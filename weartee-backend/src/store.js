@@ -225,9 +225,12 @@ async function createOrder(order) {
   throw new Error("Could not allocate an order id, please try again");
 }
 
-async function cancelOrder(id) {
+async function cancelOrder(id, options = {}) {
   const { data, error } = await supabase.rpc("wt_cancel_order", {
     p_order_id: id,
+    p_expected_payment_status: options.expectedPaymentStatus || null,
+    p_started_before: options.startedBefore || null,
+    p_expired: !!options.expired,
   });
   if (error) {
     if (error.message === "ORDER_ALREADY_SHIPPED") {
@@ -240,8 +243,21 @@ async function cancelOrder(id) {
       err.status = 404;
       throw err;
     }
+    if (error.message === "PAYMENT_REFERENCE_MISMATCH") {
+      const err = new Error("Payment reference does not match this order");
+      err.status = 409;
+      throw err;
+    }
     check(error, "Cancel order");
   }
+  return data;
+}
+
+async function markPaystackPaid(id) {
+  const { data, error } = await supabase.rpc("wt_mark_paystack_paid", {
+    p_order_id: id,
+  });
+  check(error, "Update Paystack payment status");
   return data;
 }
 
@@ -376,6 +392,7 @@ module.exports = {
   saveUser,
   createOrder,
   cancelOrder,
+  markPaystackPaid,
   getOrder,
   saveOrder,
   listAllOrders,
