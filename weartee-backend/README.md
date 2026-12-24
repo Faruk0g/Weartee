@@ -72,6 +72,13 @@ Each checkout then reserves tracked stock and creates the Pending order in one
 database transaction, preventing two checkouts from buying the same last item.
 Products without a numeric `stock` value remain untracked.
 
+To enable cancellation restocking, run
+`migrations/20261224_cancel_order_restock.sql` in Supabase SQL Editor before
+deploying. Admin cancellation is available before shipment, restores each
+reserved quantity in the same transaction, and sends a cancellation email. If
+payment was already marked Paid, the admin needs to arrange the refund through
+the payment provider and can mark it Refunded in the order detail.
+
 ## Admin product catalog
 
 In `admin.html`, open **Products / stock** to add a product with an uploaded

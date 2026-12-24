@@ -461,7 +461,7 @@ async function handle(req, res) {
         total: money.total,
       };
 
-      await store.createOrder(order);
+      Object.assign(order, await store.createOrder(order));
 
       if (user) {
         try {
@@ -574,7 +574,46 @@ async function handle(req, res) {
             error: `Status must be one of: ${STATUS_FLOW.join(", ")}`,
           });
         }
+        if (order.status === "Cancelled" && status !== "Cancelled") {
+          return send(res, 409, { error: "Cancelled orders cannot be reopened" });
+        }
+        if (status === "Cancelled") {
+          const cancelledOrder = await store.cancelOrder(id);
+          if (prevStatus === "Cancelled" && body.paymentStatus !== undefined) {
+            const allowedRefundStatuses = ["Paid", "Refund Required", "Refunded"];
+            const allowedUnpaidStatuses = ["Cancelled"];
+            const allowed = cancelledOrder.paymentStatus === "Paid" ||
+              ["Refund Required", "Refunded"].includes(cancelledOrder.paymentStatus)
+              ? allowedRefundStatuses
+              : allowedUnpaidStatuses;
+            if (!allowed.includes(String(body.paymentStatus))) {
+              return send(res, 400, {
+                error: `Payment status must be one of: ${allowed.join(", ")}`,
+              });
+            }
+            cancelledOrder.paymentStatus = String(body.paymentStatus);
+            await store.saveOrder(cancelledOrder);
+          }
+          let emailResult = null;
+          if (prevStatus !== "Cancelled" || body.sendEmail) {
+            try {
+              emailResult = await notifyOrder(cancelledOrder, {
+                status: "Cancelled",
+                message: body.emailMessage || "",
+              });
+            } catch (err) {
+              emailResult = { sent: false, error: err.message };
+            }
+          }
+          return send(res, 200, {
+            order: cancelledOrder,
+            email: emailResult,
+            statusChanged: prevStatus !== "Cancelled",
+          });
+        }
         order.status = status;
+      } else if (order.status === "Cancelled") {
+        return send(res, 409, { error: "Cancelled orders cannot be edited" });
       }
 
       if (body.paymentStatus !== undefined) {

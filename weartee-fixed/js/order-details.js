@@ -57,33 +57,49 @@ document.addEventListener("DOMContentLoaded", async () => {
         </span>
         <div>
           <h3>${
-            order.payment === "Bank Transfer"
-              ? "Order received — transfer required"
-              : order.status === "Pending"
-                ? "Order received — awaiting confirmation"
-                : "Thank you — your order is confirmed!"
+            order.status === "Cancelled"
+              ? "This order was cancelled"
+              : order.payment === "Bank Transfer"
+                ? "Order received — transfer required"
+                : order.status === "Pending"
+                  ? "Order received — awaiting confirmation"
+                  : "Thank you — your order is confirmed!"
           }</h3>
           <p>${
-            order.payment === "Bank Transfer"
-              ? "Complete the bank transfer using the instructions below. We will verify your payment before processing the order."
-              : order.status === "Pending"
-                ? "We’ll confirm your order shortly. You can check its status here."
-                : "Your order has been received. You'll get an update as soon as it ships."
+            order.status === "Cancelled"
+              ? "If you did not request this cancellation, contact weartee.ng@gmail.com."
+              : order.payment === "Bank Transfer"
+                ? "Complete the bank transfer using the instructions below. We will verify your payment before processing the order."
+                : order.status === "Pending"
+                  ? "We’ll confirm your order shortly. You can check its status here."
+                  : "Your order has been received. You'll get an update as soon as it ships."
           }</p>
         </div>
       </div>`;
   }
 
   // Timeline
-  const currentIndex = Math.max(0, STATUS_FLOW.indexOf(order.status));
-  document.querySelectorAll("#timeline .tl-step").forEach((step, i) => {
-    step.classList.toggle("done", i < currentIndex);
-    step.classList.toggle("current", i === currentIndex);
-    const dateEl = document.getElementById("tlDate" + (i + 1));
-    if (i <= currentIndex) {
-      dateEl.textContent = formatDate(order.date);
-    }
-  });
+  if (order.status === "Cancelled") {
+    document.getElementById("timeline").hidden = true;
+    document.getElementById("cancelledBanner").innerHTML = `
+      <div class="success-banner order-cancelled-banner">
+        <span class="sb-ico">!</span>
+        <div>
+          <h3>Order cancelled</h3>
+          <p>${order.paymentStatus === "Paid" ? "Any reserved stock has been returned. Contact weartee.ng@gmail.com to arrange a refund." : "Any reserved stock has been returned to the available inventory."}</p>
+        </div>
+      </div>`;
+  } else {
+    const currentIndex = Math.max(0, STATUS_FLOW.indexOf(order.status));
+    document.querySelectorAll("#timeline .tl-step").forEach((step, i) => {
+      step.classList.toggle("done", i < currentIndex);
+      step.classList.toggle("current", i === currentIndex);
+      const dateEl = document.getElementById("tlDate" + (i + 1));
+      if (i <= currentIndex) {
+        dateEl.textContent = formatDate(order.date);
+      }
+    });
+  }
 
   // Items
   document.getElementById("odItems").innerHTML = order.items
@@ -134,7 +150,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("odPaymentStatus").textContent =
     `Payment status: ${paymentStatus}`;
 
-  if (order.payment === "Bank Transfer") {
+  if (order.payment === "Bank Transfer" && order.status !== "Cancelled") {
     const instructions = document.getElementById("transferInstructions");
     const unavailable = document.getElementById("transferUnavailable");
     instructions.hidden = false;

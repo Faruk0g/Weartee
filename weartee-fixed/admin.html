@@ -276,6 +276,10 @@
         background: #e8f3ec;
         color: var(--ok);
       }
+      .badge.Cancelled {
+        background: #fde8e8;
+        color: var(--danger);
+      }
       .badge.Pending {
         background: #fff4df;
         color: var(--warn);
@@ -532,6 +536,7 @@
                 <div class="field">
                   <label for="detailStatus">Order status</label>
                   <select id="detailStatus"></select>
+                  <small class="muted">Cancelling before shipment returns reserved stock and notifies the customer. Refund paid orders separately.</small>
                 </div>
                 <div class="field">
                   <label for="detailPaymentStatus">Payment status</label>

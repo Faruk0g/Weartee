@@ -25,6 +25,10 @@ const STATUS_COPY = {
     subject: "Your WEARTEE order has been delivered",
     body: "Your order was marked as delivered. We hope you love it.",
   },
+  Cancelled: {
+    subject: "Your WEARTEE order was cancelled",
+    body: "Your order was cancelled. If you have already paid, contact weartee.ng@gmail.com to arrange a refund. Contact us if you did not request this change.",
+  },
 };
 
 function ensureOutbox() {

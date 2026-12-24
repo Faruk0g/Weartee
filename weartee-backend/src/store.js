@@ -25,7 +25,7 @@ const supabase = createClient(
 );
 
 const SEED_PATH = path.join(__dirname, "..", "data", "products.seed.json");
-const STATUS_FLOW = ["Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered"];
+const STATUS_FLOW = ["Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered", "Cancelled"];
 const PRODUCT_IMAGE_BUCKET = "wt-product-images";
 
 function check(error, what) {
@@ -197,10 +197,10 @@ async function saveUser(user) {
 async function createOrder(order) {
   for (let i = 0; i < 5; i++) {
     order.id = "WT" + String(Math.floor(10000 + Math.random() * 89999));
-    const { error } = await supabase.rpc("wt_create_order_with_stock", {
+    const { data, error } = await supabase.rpc("wt_create_order_with_stock", {
       p_order: order,
     });
-    if (!error) return order;
+    if (!error) return data && typeof data === "object" ? data : order;
     if (error.code === "23505") continue;
     const stockError = String(error.message || "").match(
       /^INSUFFICIENT_STOCK\|([^|]+)\|(\d+)\|(\d+)$/,
@@ -223,6 +223,26 @@ async function createOrder(order) {
     check(error, "Create order");
   }
   throw new Error("Could not allocate an order id, please try again");
+}
+
+async function cancelOrder(id) {
+  const { data, error } = await supabase.rpc("wt_cancel_order", {
+    p_order_id: id,
+  });
+  if (error) {
+    if (error.message === "ORDER_ALREADY_SHIPPED") {
+      const err = new Error("This order has shipped. Contact the customer to arrange a return instead.");
+      err.status = 409;
+      throw err;
+    }
+    if (error.message === "ORDER_NOT_FOUND") {
+      const err = new Error("Order not found");
+      err.status = 404;
+      throw err;
+    }
+    check(error, "Cancel order");
+  }
+  return data;
 }
 
 async function getOrder(id) {
@@ -355,6 +375,7 @@ module.exports = {
   createUser,
   saveUser,
   createOrder,
+  cancelOrder,
   getOrder,
   saveOrder,
   listAllOrders,

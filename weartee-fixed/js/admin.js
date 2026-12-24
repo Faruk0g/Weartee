@@ -1,4 +1,4 @@
-const STATUS_FLOW = ["Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered"];
+const STATUS_FLOW = ["Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered", "Cancelled"];
 
 const state = {
   apiBase:
@@ -160,6 +160,7 @@ async function loadOrders() {
   const res = await adminApi("/api/admin/orders");
   state.orders = res.orders || [];
   const flow = res.statusFlow || STATUS_FLOW;
+  state.statusFlow = flow;
   $("statusFilter").innerHTML =
     `<option value="">All statuses</option>` +
     flow.map((s) => `<option value="${s}">${s}</option>`).join("");
@@ -176,9 +177,25 @@ function openOrder(id) {
   state.current = JSON.parse(JSON.stringify(order));
   $("navDetail").disabled = false;
   $("detailTitle").textContent = `Order #${order.id}`;
+  const editableStatuses =
+    order.status === "Cancelled"
+      ? ["Cancelled"]
+      : ["Shipped", "Out for Delivery", "Delivered"].includes(order.status)
+        ? (state.statusFlow || STATUS_FLOW).filter((status) => status !== "Cancelled")
+        : state.statusFlow || STATUS_FLOW;
+  $("detailStatus").innerHTML = editableStatuses
+    .map((status) => `<option value="${status}">${status}</option>`)
+    .join("");
   $("detailStatus").value = order.status;
+  $("detailStatus").disabled = order.status === "Cancelled";
+  $("saveStatusBtn").disabled = false;
+  $("saveItemsBtn").disabled = order.status === "Cancelled";
   const paymentStatuses =
-    order.payment === "Bank Transfer"
+    order.status === "Cancelled"
+      ? ["Paid", "Refund Required", "Refunded"].includes(order.paymentStatus)
+        ? ["Paid", "Refund Required", "Refunded"]
+        : ["Cancelled"]
+      : order.payment === "Bank Transfer"
       ? ["Awaiting Transfer", "Paid"]
       : order.payment === "Pay on Delivery"
         ? ["Due on Delivery", "Paid"]
@@ -289,12 +306,21 @@ async function saveItems() {
   } catch (err) {
     toast(err.message || "Save failed");
   } finally {
-    btn.disabled = false;
+    btn.disabled = state.current?.status === "Cancelled" && btn.id !== "emailCustomerBtn";
   }
 }
 
 async function saveStatus(sendEmail) {
   if (!state.current) return;
+  const previousStatus = state.current.status;
+  const previousPaymentStatus = state.current.paymentStatus;
+  if (
+    $("detailStatus").value === "Cancelled" &&
+    state.current.status !== "Cancelled" &&
+    !window.confirm("Cancel this order? Reserved stock will be returned and the customer will be notified. If it was paid, arrange the refund separately.")
+  ) {
+    return;
+  }
   const btn = sendEmail ? $("emailCustomerBtn") : $("saveStatusBtn");
   btn.disabled = true;
   try {
@@ -315,6 +341,19 @@ async function saveStatus(sendEmail) {
     );
     upsertOrder(res.order);
     state.current = JSON.parse(JSON.stringify(res.order));
+    if (res.order.status === "Cancelled") {
+      $("detailStatus").disabled = true;
+      $("saveItemsBtn").disabled = true;
+      const refundStatuses = ["Paid", "Refund Required", "Refunded"].includes(
+        res.order.paymentStatus,
+      )
+        ? ["Paid", "Refund Required", "Refunded"]
+        : ["Cancelled"];
+      $("detailPaymentStatus").innerHTML = refundStatuses
+        .map((status) => `<option value="${status}">${status}</option>`)
+        .join("");
+      $("detailPaymentStatus").value = res.order.paymentStatus;
+    }
     if (sendEmail) {
       const mode = res.email?.mode || "outbox";
       toast(
@@ -323,7 +362,13 @@ async function saveStatus(sendEmail) {
           : "Status saved; email result unknown",
       );
     } else {
-      toast("Status saved");
+      toast(
+        previousStatus !== "Cancelled" && res.order.status === "Cancelled"
+          ? "Order cancelled and reserved stock returned"
+          : previousPaymentStatus !== res.order.paymentStatus
+            ? "Payment status updated"
+            : "Status saved",
+      );
     }
     renderDetailTotals();
     renderStats();

@@ -2183,6 +2183,19 @@ h3,
   color: #4c7a5e;
   font-size: 0.92rem;
 }
+.order-cancelled-banner {
+  background: linear-gradient(120deg, #f8e8e6, #fcf2f0);
+  border-color: #e8c9c5;
+}
+.order-cancelled-banner .sb-ico {
+  background: var(--red);
+}
+.order-cancelled-banner h3 {
+  color: #7d3731;
+}
+.order-cancelled-banner p {
+  color: #8f514a;
+}
 
 /* ---------- Profile ---------- */
 .profile-head {
