@@ -110,6 +110,7 @@ function renderOrdersTable() {
           <th>Date</th>
           <th>Status</th>
           <th>Total</th>
+          <th>Details</th>
         </tr>
       </thead>
       <tbody>
@@ -123,6 +124,7 @@ function renderOrdersTable() {
               <td>${d}</td>
               <td><span class="${badgeClass(o.status)}">${o.status}</span></td>
               <td><b>${money(o.total)}</b></td>
+              <td><button type="button" class="btn btn-secondary btn-sm" data-open-order="${o.id}">View details</button></td>
             </tr>`;
           })
           .join("")}
@@ -132,6 +134,14 @@ function renderOrdersTable() {
     .querySelectorAll("tr[data-id]")
     .forEach((row) => {
       row.addEventListener("click", () => openOrder(row.dataset.id));
+    });
+  $("ordersTableWrap")
+    .querySelectorAll("[data-open-order]")
+    .forEach((button) => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openOrder(button.dataset.openOrder);
+      });
     });
 }
 
