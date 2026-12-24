@@ -33,6 +33,16 @@ function badgeClass(status) {
   return "badge " + String(status || "").replace(/\s+/g, "");
 }
 
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[char]);
+}
+
 async function adminApi(path, options = {}) {
   const headers = Object.assign(
     { "Content-Type": "application/json", "x-admin-key": state.key },
@@ -351,12 +361,13 @@ function renderProducts() {
       return `
       <div class="prod-row" data-id="${p.id}">
         <div>
-          <div class="item-name">${p.name}</div>
-          <div class="item-meta">${p.category} · ${p.stock == null ? "Stock untracked" : `${p.stock} left`}</div>
+          <div class="item-name">${escapeHTML(p.name)}</div>
+          <div class="item-meta">${escapeHTML(p.category)} · ${p.stock == null ? "Stock untracked" : `${p.stock} left`}</div>
         </div>
-        <input type="number" min="0" step="100" data-price value="${p.price}" aria-label="${p.name} price" placeholder="Price" />
-        <input type="number" min="0" step="1" data-stock value="${p.stock ?? ""}" aria-label="${p.name} stock left" placeholder="Stock left" />
+        <input type="number" min="0" step="100" data-price value="${p.price}" aria-label="${escapeHTML(p.name)} price" placeholder="Price" />
+        <input type="number" min="0" step="1" data-stock value="${p.stock ?? ""}" aria-label="${escapeHTML(p.name)} stock left" placeholder="Stock left" />
         <button class="btn btn-primary" data-save>Save</button>
+        <button class="btn btn-danger" data-delete>Remove</button>
       </div>`;
     })
     .join("");
@@ -394,6 +405,82 @@ function renderProducts() {
         }
       });
     });
+
+  $("productsGrid")
+    .querySelectorAll("[data-delete]")
+    .forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const row = btn.closest(".prod-row");
+        const product = state.products.find((item) => item.id === row.dataset.id);
+        if (!product || !window.confirm(`Remove ${product.name} from the website?`)) return;
+        btn.disabled = true;
+        try {
+          await adminApi(`/api/admin/products/${encodeURIComponent(product.id)}`, {
+            method: "DELETE",
+          });
+          state.products = state.products.filter((item) => item.id !== product.id);
+          renderProducts();
+          toast("Product removed from the website");
+        } catch (err) {
+          toast(err.message || "Could not remove product");
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+}
+
+async function createProduct(event) {
+  event.preventDefault();
+  const button = $("createProductBtn");
+  button.disabled = true;
+  try {
+    const imageFile = $("newProductImageFile").files[0];
+    const imageUrl = $("newProductImage").value.trim();
+    if (!imageFile && !imageUrl) {
+      throw new Error("Add a public image URL or upload a product photo");
+    }
+    let imageUpload;
+    if (imageFile) {
+      if (imageFile.size > 5_000_000) {
+        throw new Error("Product photos must be 5 MB or smaller");
+      }
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Could not read that image"));
+        reader.readAsDataURL(imageFile);
+      });
+      imageUpload = {
+        type: imageFile.type,
+        data: String(dataUrl).split(",")[1] || "",
+      };
+    }
+    const res = await adminApi("/api/admin/products", {
+      method: "POST",
+      body: JSON.stringify({
+        name: $("newProductName").value.trim(),
+        category: $("newProductCategory").value,
+        price: Number($("newProductPrice").value),
+        image: imageUrl,
+        imageUpload,
+        stock: Number($("newProductStock").value),
+        sizes: $("newProductSizes").value,
+        colors: $("newProductColors").value,
+      }),
+    });
+    state.products.push(res.product);
+    $("productCreateForm").reset();
+    $("newProductStock").value = "1";
+    $("newProductSizes").value = "S, M, L, XL";
+    $("newProductColors").value = "multi";
+    renderProducts();
+    toast("Product added to the website");
+  } catch (err) {
+    toast(err.message || "Could not add product");
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function tryLogin() {
@@ -458,6 +545,7 @@ function wire() {
     loadProducts().catch((e) => toast(e.message)),
   );
   $("productSearch").addEventListener("input", renderProducts);
+  $("productCreateForm").addEventListener("submit", createProduct);
 
   if (state.key) {
     tryLogin();

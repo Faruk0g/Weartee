@@ -88,13 +88,13 @@ function send(res, status, data) {
   res.end(body);
 }
 
-function readBody(req) {
+function readBody(req, maxSize = 1_000_000) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > 1_000_000) {
+      if (size > maxSize) {
         reject(httpError(413, "Body too large"));
         req.destroy();
         return;
@@ -677,6 +677,113 @@ async function handle(req, res) {
       }
       const products = await store.listProducts();
       return send(res, 200, { products });
+    }
+
+    if (method === "POST" && path === "/api/admin/products") {
+      if (!isAdmin(req)) {
+        return send(res, 401, { error: "Admin key required" });
+      }
+      const body = await readBody(req, 8_000_000);
+      const name = String(body.name || "").trim();
+      const category = String(body.category || "").trim();
+      const image = String(body.image || "").trim();
+      const imageUpload = body.imageUpload;
+      const allowedCategories = ["tops", "dresses", "sets", "skirts", "bottoms"];
+      if (name.length < 2 || name.length > 120 || /[<>\u0000-\u001f]/.test(name)) {
+        return send(res, 400, { error: "Product name must be 2 to 120 characters" });
+      }
+      if (!allowedCategories.includes(category)) {
+        return send(res, 400, { error: "Choose a valid product category" });
+      }
+      let safeImage = image;
+      if (imageUpload) {
+        const typeToExtension = {
+          "image/jpeg": "jpg",
+          "image/png": "png",
+          "image/webp": "webp",
+        };
+        const contentType = String(imageUpload.type || "").toLowerCase();
+        const extension = typeToExtension[contentType];
+        const encoded = String(imageUpload.data || "");
+        if (!extension || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+          return send(res, 400, { error: "Choose a JPEG, PNG, or WebP product image" });
+        }
+        const fileBuffer = Buffer.from(encoded, "base64");
+        const isJpeg = contentType === "image/jpeg" && fileBuffer[0] === 0xff && fileBuffer[1] === 0xd8 && fileBuffer[2] === 0xff;
+        const isPng = contentType === "image/png" && fileBuffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+        const isWebp = contentType === "image/webp" && fileBuffer.toString("ascii", 0, 4) === "RIFF" && fileBuffer.toString("ascii", 8, 12) === "WEBP";
+        if (fileBuffer.length > 5_000_000 || !(isJpeg || isPng || isWebp)) {
+          return send(res, 400, { error: "Image must be a valid JPEG, PNG, or WebP under 5 MB" });
+        }
+        safeImage = await store.uploadProductImage(fileBuffer, contentType, extension);
+      } else if (/^https:\/\//i.test(image)) {
+        try {
+          const parsed = new URL(image);
+          if (parsed.protocol !== "https:") throw new Error("invalid protocol");
+          safeImage = parsed.href;
+        } catch {
+          return send(res, 400, { error: "Enter a valid public HTTPS image URL" });
+        }
+      } else if (!/^weartee-images\/[A-Za-z0-9 _().%-]+$/i.test(image)) {
+        return send(res, 400, {
+          error: "Use a public HTTPS image URL or an image in weartee-images",
+        });
+      }
+      if (body.price === undefined || String(body.price).trim() === "") {
+        return send(res, 400, { error: "Enter a valid product price" });
+      }
+      if (body.stock === undefined || String(body.stock).trim() === "") {
+        return send(res, 400, { error: "Enter starting stock" });
+      }
+      const price = Number(body.price);
+      const stock = Number(body.stock);
+      if (!Number.isFinite(price) || price < 0) {
+        return send(res, 400, { error: "Enter a valid product price" });
+      }
+      if (!Number.isInteger(stock) || stock < 0) {
+        return send(res, 400, { error: "Stock must be a whole number 0 or greater" });
+      }
+      const parseOptions = (value, fallback) => {
+        const options = String(value || fallback)
+          .split(",")
+          .map((part) => part.trim())
+          .filter(Boolean);
+        return options.length && options.every((part) => /^[A-Za-z0-9 -]{1,24}$/.test(part))
+          ? [...new Set(options)]
+          : null;
+      };
+      const sizes = parseOptions(body.sizes, "S,M,L,XL");
+      const colors = parseOptions(body.colors, "multi");
+      if (!sizes || !colors) {
+        return send(res, 400, { error: "Sizes and colors must be comma-separated names" });
+      }
+      const products = await store.listProducts();
+      const product = {
+        id: crypto.randomUUID(),
+        name,
+        image: safeImage,
+        rating: { star: 0, count: 0 },
+        price,
+        category,
+        sizes,
+        colors,
+        stock,
+        isNew: false,
+        sortIndex: products.reduce((max, item) => Math.max(max, Number(item.sortIndex ?? item._index ?? -1)), -1) + 1,
+      };
+      await store.saveProduct(product);
+      return send(res, 201, { product });
+    }
+
+    if (method === "DELETE" && path.startsWith("/api/admin/products/")) {
+      if (!isAdmin(req)) {
+        return send(res, 401, { error: "Admin key required" });
+      }
+      const id = decodeURIComponent(path.slice("/api/admin/products/".length));
+      const product = await store.getProduct(id);
+      if (!product) return send(res, 404, { error: "Product not found" });
+      await store.deleteProduct(id, product);
+      return send(res, 200, { deleted: true, id });
     }
 
     if (method === "PATCH" && path.startsWith("/api/admin/products/")) {

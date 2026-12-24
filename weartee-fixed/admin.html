@@ -391,12 +391,38 @@
         padding: 8px;
         width: 100%;
       }
+      .product-create {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        padding: 16px;
+      }
+      .product-create .field {
+        margin: 0;
+      }
+      .product-create .field-wide {
+        grid-column: span 2;
+      }
+      .product-create .create-actions {
+        display: flex;
+        align-items: end;
+      }
+      .prod-row {
+        grid-template-columns: minmax(150px, 1fr) 125px 115px 90px 100px;
+      }
       @media (max-width: 700px) {
+        .product-create {
+          grid-template-columns: 1fr;
+        }
+        .product-create .field-wide {
+          grid-column: auto;
+        }
         .prod-row {
           grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         }
         .prod-row > div,
-        .prod-row [data-save] {
+        .prod-row [data-save],
+        .prod-row [data-delete] {
           grid-column: 1 / -1;
         }
       }
@@ -549,7 +575,7 @@
 
         <section id="viewProducts" class="hidden">
           <div class="topbar">
-            <h2>Catalog price &amp; stock</h2>
+            <h2>Product catalog</h2>
             <button class="btn btn-secondary" id="refreshProducts">
               Refresh
             </button>
@@ -558,7 +584,51 @@
             <div class="toolbar">
               <input id="productSearch" placeholder="Search products..." />
             </div>
-            <p class="muted" style="padding: 0 14px">Set stock left to 0 to show Out of Stock. Leave it blank to keep stock untracked.</p>
+            <form id="productCreateForm" class="product-create">
+              <div class="field">
+                <label for="newProductName">Product name</label>
+                <input id="newProductName" required maxlength="120" />
+              </div>
+              <div class="field">
+                <label for="newProductCategory">Category</label>
+                <select id="newProductCategory" required>
+                  <option value="tops">Tops</option>
+                  <option value="dresses">Dresses</option>
+                  <option value="sets">Two-Piece Sets</option>
+                  <option value="skirts">Skirts</option>
+                  <option value="bottoms">Bottoms</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="newProductPrice">Price (₦)</label>
+                <input id="newProductPrice" type="number" min="0" step="1" required />
+              </div>
+              <div class="field field-wide">
+                <label for="newProductImage">Image URL (optional)</label>
+                <input id="newProductImage" type="url" placeholder="https://..." />
+              </div>
+              <div class="field field-wide">
+                <label for="newProductImageFile">Or upload a product photo</label>
+                <input id="newProductImageFile" type="file" accept="image/jpeg,image/png,image/webp" />
+                <small class="muted">JPEG, PNG, or WebP up to 5 MB. Uploads are saved in Supabase.</small>
+              </div>
+              <div class="field">
+                <label for="newProductStock">Starting stock</label>
+                <input id="newProductStock" type="number" min="0" step="1" value="1" required />
+              </div>
+              <div class="field">
+                <label for="newProductSizes">Sizes (comma-separated)</label>
+                <input id="newProductSizes" value="S, M, L, XL" />
+              </div>
+              <div class="field">
+                <label for="newProductColors">Colors (comma-separated)</label>
+                <input id="newProductColors" value="multi" />
+              </div>
+              <div class="create-actions">
+                <button class="btn btn-primary" id="createProductBtn" type="submit">Add product</button>
+              </div>
+            </form>
+            <p class="muted" style="padding: 0 14px">Changes save to the live catalog. Set stock to 0 to show Out of Stock.</p>
             <div class="prod-grid" id="productsGrid"></div>
           </div>
         </section>

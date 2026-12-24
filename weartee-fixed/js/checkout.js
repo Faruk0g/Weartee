@@ -56,9 +56,9 @@ function itemsHTML(items) {
     .map(
       (i) => `
       <div class="review-item">
-        <span class="ri-thumb"><img src="${i.image}" alt="${i.name}" data-guard></span>
+        <span class="ri-thumb"><img src="${escapeHTML(i.image)}" alt="${escapeHTML(i.name)}" data-guard></span>
         <span>
-          <span class="ri-name">${i.name}</span><br>
+          <span class="ri-name">${escapeHTML(i.name)}</span><br>
           <span class="ri-meta">${i.size ? "Size " + i.size : ""}${i.color && i.color !== "multi" ? " · " + i.color : ""} · Qty ${i.qty}</span>
         </span>
         <span class="ri-price">${formatPrice(i.price * i.qty)}</span>

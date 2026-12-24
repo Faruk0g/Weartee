@@ -90,9 +90,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     .map(
       (i) => `
       <div class="od-item">
-        <a class="oi-thumb" href="product.html?id=${i.id}"><img src="${i.image}" alt="${i.name}" data-guard></a>
+        <a class="oi-thumb" href="product.html?id=${encodeURIComponent(i.id)}"><img src="${escapeHTML(i.image)}" alt="${escapeHTML(i.name)}" data-guard></a>
         <div>
-          <a class="oi-name" href="product.html?id=${i.id}">${i.name}</a>
+          <a class="oi-name" href="product.html?id=${encodeURIComponent(i.id)}">${escapeHTML(i.name)}</a>
           <div class="oi-meta">${i.size ? "Size " + i.size : ""}${i.color && i.color !== "multi" ? " · " + i.color : ""} · Qty ${i.qty}</div>
         </div>
         <div class="oi-price"><b>${formatPrice(i.price * i.qty)}</b><span>${formatPrice(i.price)} each</span></div>

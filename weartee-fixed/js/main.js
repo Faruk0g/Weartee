@@ -277,6 +277,16 @@ function categoryLabel(slug) {
   return c ? c.label : slug;
 }
 
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[char]);
+}
+
 function productCard(product) {
   const cardImage =
     product.id === "f81c25e7-8d1a-4f6c-9b9e-2a5d8f1c6bd7"
@@ -291,21 +301,25 @@ function productCard(product) {
     );
   }
   const outOfStock = product.stock != null && product.stock <= 0;
+  const productName = escapeHTML(product.name);
+  const image = escapeHTML(cardImage);
+  const productId = encodeURIComponent(product.id);
+  const category = escapeHTML(categoryLabel(product.category));
   return `
   <article class="product-card">
     <div class="pc-media">
-      <a href="product.html?id=${product.id}" aria-label="${product.name}">
-        <img src="${cardImage}" alt="${product.name}" loading="lazy" data-guard>
+      <a href="product.html?id=${productId}" aria-label="${productName}">
+        <img src="${image}" alt="${productName}" loading="lazy" data-guard>
       </a>
       <div class="pc-badges">${badges.join("")}</div>
     </div>
     <div class="pc-body">
-      <span class="pc-cat">${categoryLabel(product.category)}</span>
-      <h3 class="pc-name"><a href="product.html?id=${product.id}">${product.name}</a></h3>
+      <span class="pc-cat">${category}</span>
+      <h3 class="pc-name"><a href="product.html?id=${productId}">${productName}</a></h3>
       <div class="pc-rating">${starHTML(product.rating)} <span>${product.rating.star} (${product.rating.count})</span></div>
       <div class="pc-foot">
         <span class="pc-price">${formatPrice(product.price)}</span>
-        <button class="pc-add" data-add="${product.id}" aria-label="${outOfStock ? `${product.name} is out of stock` : `Add ${product.name} to cart`}" title="${outOfStock ? "Out of stock" : "Add to cart"}" ${outOfStock ? "disabled" : ""}>
+        <button class="pc-add" data-add="${productId}" aria-label="${outOfStock ? `${productName} is out of stock` : `Add ${productName} to cart`}" title="${outOfStock ? "Out of stock" : "Add to cart"}" ${outOfStock ? "disabled" : ""}>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
         </button>
       </div>
@@ -325,25 +339,29 @@ function quickAdd(id) {
   }
 }
 
+let catalogLoadPromise = null;
+
 async function loadCatalogFromServer() {
   if (!window.WearteeAPI) return;
-  try {
-    const res = await window.WearteeAPI.api("/api/products");
-    const byId = new Map((res.products || []).map((p) => [p.id, p]));
-    products.forEach((product) => {
-      const saved = byId.get(product.id);
-      if (saved) {
-        if (Number.isFinite(Number(saved.price))) {
-          product.price = Number(saved.price);
-        }
-        if (saved.stock != null) product.stock = Number(saved.stock);
-        else delete product.stock;
-      }
-    });
-    document.dispatchEvent(new CustomEvent("products:updated"));
-  } catch (err) {
-    console.warn("Current product prices and stock could not be loaded", err);
-  }
+  if (catalogLoadPromise) return catalogLoadPromise;
+  catalogLoadPromise = (async () => {
+    try {
+      const res = await window.WearteeAPI.api("/api/products");
+      if (!Array.isArray(res.products)) return;
+      products.splice(
+        0,
+        products.length,
+        ...res.products.map((product, index) => ({
+          ...product,
+          _index: Number(product.sortIndex ?? product._index ?? index),
+        })),
+      );
+      document.dispatchEvent(new CustomEvent("products:updated"));
+    } catch (err) {
+      console.warn("Current product catalog could not be loaded", err);
+    }
+  })();
+  return catalogLoadPromise;
 }
 
 function statusBadge(status) {

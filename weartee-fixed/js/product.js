@@ -53,7 +53,8 @@ function addToCart(buyNow) {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  if (window.WearteeAPI) await loadCatalogFromServer();
   const id = new URLSearchParams(window.location.search).get("id");
   product = products.find((p) => p.id === id);
   if (!product) {

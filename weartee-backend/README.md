@@ -72,6 +72,15 @@ Each checkout then reserves tracked stock and creates the Pending order in one
 database transaction, preventing two checkouts from buying the same last item.
 Products without a numeric `stock` value remain untracked.
 
+## Admin product catalog
+
+In `admin.html`, open **Products / stock** to add a product with an uploaded
+photo or public image URL, category, price, sizes, colors, and starting stock,
+or remove an existing product. Uploaded photos go to the public
+`wt-product-images` Supabase Storage bucket. The storefront loads the catalog
+from Supabase, so changes appear on storefront visits without editing frontend
+product files.
+
 Set these environment variables in the backend deployment to show the bank
 account and proof-of-payment contact on transfer orders:
 

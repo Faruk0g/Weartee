@@ -58,6 +58,13 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("newCarousel").innerHTML = newest
       .map(productCard)
       .join("");
+    document.querySelectorAll(".cat-card").forEach((card) => {
+      const category = new URL(card.href).searchParams.get("category");
+      const count = products.filter((item) => item.category === category).length;
+      const label = CATEGORIES.find((item) => item.slug === category)?.label || category;
+      card.lastElementChild.textContent = `${count} styles`;
+      card.querySelector("b").textContent = label;
+    });
     guardImages(document);
   });
 });

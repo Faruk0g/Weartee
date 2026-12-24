@@ -26,6 +26,7 @@ const supabase = createClient(
 
 const SEED_PATH = path.join(__dirname, "..", "data", "products.seed.json");
 const STATUS_FLOW = ["Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered"];
+const PRODUCT_IMAGE_BUCKET = "wt-product-images";
 
 function check(error, what) {
   if (error) throw new Error(`${what} failed: ${error.message}`);
@@ -34,6 +35,18 @@ function check(error, what) {
 /* ---------- Seeding (first run only) ---------- */
 
 async function ensureSeeded() {
+  const { error: bucketError } = await supabase.storage.createBucket(
+    PRODUCT_IMAGE_BUCKET,
+    {
+      public: true,
+      fileSizeLimit: "5MB",
+      allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"],
+    },
+  );
+  if (bucketError && !/already exists|duplicate/i.test(bucketError.message)) {
+    check(bucketError, "Create product image bucket");
+  }
+
   const { data, error } = await supabase
     .from("wt_meta")
     .select("key")
@@ -108,6 +121,30 @@ async function saveProduct(product) {
     .from("wt_products")
     .upsert({ id: product.id, data: product });
   check(error, "Save product");
+}
+
+async function uploadProductImage(fileBuffer, contentType, extension) {
+  const filePath = `products/${crypto.randomUUID()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(PRODUCT_IMAGE_BUCKET)
+    .upload(filePath, fileBuffer, { contentType, upsert: false });
+  check(error, "Upload product image");
+  return supabase.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(filePath)
+    .data.publicUrl;
+}
+
+async function deleteProduct(id, product) {
+  const image = String(product?.image || "");
+  const bucketPath = `/storage/v1/object/public/${PRODUCT_IMAGE_BUCKET}/`;
+  if (image.includes(bucketPath)) {
+    const objectPath = decodeURIComponent(image.split(bucketPath)[1]);
+    const { error } = await supabase.storage
+      .from(PRODUCT_IMAGE_BUCKET)
+      .remove([objectPath]);
+    check(error, "Delete product image");
+  }
+  const { error } = await supabase.from("wt_products").delete().eq("id", id);
+  check(error, "Delete product");
 }
 
 /* ---------- Users ---------- */
@@ -311,6 +348,8 @@ module.exports = {
   listProducts,
   getProduct,
   saveProduct,
+  uploadProductImage,
+  deleteProduct,
   getUserById,
   getUserByEmail,
   createUser,
