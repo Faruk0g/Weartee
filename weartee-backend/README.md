@@ -64,6 +64,14 @@ Data file: `data/db.json` (auto-created on first start).
 
 # Bank transfer setup
 
+## Inventory reservation
+
+Before deploying a backend version that uses automatic stock reservation, run
+`migrations/20261224_atomic_order_inventory.sql` once in Supabase SQL Editor.
+Each checkout then reserves tracked stock and creates the Pending order in one
+database transaction, preventing two checkouts from buying the same last item.
+Products without a numeric `stock` value remain untracked.
+
 Set these environment variables in the backend deployment to show the bank
 account and proof-of-payment contact on transfer orders:
 

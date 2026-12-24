@@ -1,4 +1,4 @@
-const STATUS_FLOW = ["Confirmed", "Shipped", "Out for Delivery", "Delivered"];
+const STATUS_FLOW = ["Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered"];
 
 document.addEventListener("DOMContentLoaded", async () => {
   const params = new URLSearchParams(window.location.search);
@@ -59,12 +59,16 @@ document.addEventListener("DOMContentLoaded", async () => {
           <h3>${
             order.payment === "Bank Transfer"
               ? "Order received — transfer required"
-              : "Thank you — your order is confirmed!"
+              : order.status === "Pending"
+                ? "Order received — awaiting confirmation"
+                : "Thank you — your order is confirmed!"
           }</h3>
           <p>${
             order.payment === "Bank Transfer"
               ? "Complete the bank transfer using the instructions below. We will verify your payment before processing the order."
-              : "Your order has been received. You'll get an update as soon as it ships."
+              : order.status === "Pending"
+                ? "We’ll confirm your order shortly. You can check its status here."
+                : "Your order has been received. You'll get an update as soon as it ships."
           }</p>
         </div>
       </div>`;

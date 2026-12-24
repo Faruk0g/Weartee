@@ -25,7 +25,7 @@ const supabase = createClient(
 );
 
 const SEED_PATH = path.join(__dirname, "..", "data", "products.seed.json");
-const STATUS_FLOW = ["Confirmed", "Shipped", "Out for Delivery", "Delivered"];
+const STATUS_FLOW = ["Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered"];
 
 function check(error, what) {
   if (error) throw new Error(`${what} failed: ${error.message}`);
@@ -160,15 +160,30 @@ async function saveUser(user) {
 async function createOrder(order) {
   for (let i = 0; i < 5; i++) {
     order.id = "WT" + String(Math.floor(10000 + Math.random() * 89999));
-    const { error } = await supabase.from("wt_orders").insert({
-      id: order.id,
-      email: order.shipping.email,
-      user_id: order.userId,
-      created_at: order.date,
-      data: order,
+    const { error } = await supabase.rpc("wt_create_order_with_stock", {
+      p_order: order,
     });
     if (!error) return order;
-    if (error.code !== "23505") check(error, "Create order");
+    if (error.code === "23505") continue;
+    const stockError = String(error.message || "").match(
+      /^INSUFFICIENT_STOCK\|([^|]+)\|(\d+)\|(\d+)$/,
+    );
+    if (stockError) {
+      const item = order.items.find((line) => line.id === stockError[1]);
+      const err = new Error(
+        Number(stockError[2]) === 0
+          ? `${item?.name || "This product"} is out of stock`
+          : `Only ${stockError[2]} of ${item?.name || "this product"} are available`,
+      );
+      err.status = 409;
+      throw err;
+    }
+    if (String(error.message || "").startsWith("PRODUCT_NOT_FOUND|")) {
+      const err = new Error("A product changed while you were checking out. Please refresh your cart and try again.");
+      err.status = 409;
+      throw err;
+    }
+    check(error, "Create order");
   }
   throw new Error("Could not allocate an order id, please try again");
 }

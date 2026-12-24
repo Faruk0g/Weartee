@@ -437,7 +437,7 @@ async function handle(req, res) {
       const order = {
         id: "",
         date: new Date().toISOString(),
-        status: "Confirmed",
+        status: "Pending",
         userId: user?.id || null,
         items: packed.items,
         shipping: {

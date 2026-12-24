@@ -5,6 +5,10 @@ const https = require("https");
 const OUTBOX = path.join(__dirname, "..", "data", "outbox");
 
 const STATUS_COPY = {
+  Pending: {
+    subject: "We received your WEARTEE order",
+    body: "We've received your order. Our team will confirm it shortly.",
+  },
   Confirmed: {
     subject: "Your WEARTEE order is confirmed",
     body: "We've received your order and started processing it.",

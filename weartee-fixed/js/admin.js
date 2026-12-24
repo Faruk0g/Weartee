@@ -1,4 +1,4 @@
-const STATUS_FLOW = ["Confirmed", "Shipped", "Out for Delivery", "Delivered"];
+const STATUS_FLOW = ["Pending", "Confirmed", "Shipped", "Out for Delivery", "Delivered"];
 
 const state = {
   apiBase:

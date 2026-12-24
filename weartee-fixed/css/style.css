@@ -264,6 +264,10 @@ h3,
   background: #e1ecf5;
   color: #3f6e9e;
 }
+.badge-pending {
+  background: #fff4df;
+  color: #8c6415;
+}
 .badge-delivered {
   background: #e3f0e8;
   color: var(--green);
