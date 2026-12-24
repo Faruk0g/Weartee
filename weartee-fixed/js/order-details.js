@@ -96,11 +96,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     )
     .join("");
 
-  document.getElementById("odAddress").innerHTML =
-    `${order.shipping.name}<br>${order.shipping.address}, ${order.shipping.city} — ${order.shipping.state}<br>${order.shipping.phone}` +
-    (order.shipping.note
-      ? `<br><em style="color:var(--muted);">Note: ${order.shipping.note}</em>`
-      : "");
+  const shipping = order.shipping || {};
+  document.getElementById("odCustomerName").textContent =
+    shipping.name || "—";
+  document.getElementById("odCustomerEmail").textContent =
+    shipping.email || "—";
+  document.getElementById("odCustomerPhone").textContent =
+    shipping.phone || "—";
+  document.getElementById("odAddress").textContent = [
+    shipping.address,
+    shipping.city,
+    shipping.state,
+  ]
+    .filter(Boolean)
+    .join(", ") || "No delivery address provided";
+  const deliveryNote = document.getElementById("odDeliveryNote");
+  deliveryNote.hidden = !shipping.note;
+  deliveryNote.textContent = shipping.note
+    ? `Delivery note: ${shipping.note}`
+    : "";
 
   document.getElementById("odPayment").textContent =
     order.payment === "Card"

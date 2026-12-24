@@ -1987,6 +1987,39 @@ h3,
   border-radius: var(--radius);
   padding: 28px;
 }
+.od-section-title {
+  margin-bottom: 16px;
+  color: var(--brown-900);
+  font-size: 1.3rem;
+}
+.od-customer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+.od-customer-grid dt {
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.od-customer-grid dd {
+  color: var(--brown-700);
+  overflow-wrap: anywhere;
+}
+.od-address {
+  color: var(--brown-700);
+}
+.od-delivery-note {
+  margin-top: 8px;
+  color: var(--muted);
+}
+.od-payment-title {
+  margin-bottom: 10px;
+}
+.od-payment-status {
+  margin-top: 6px;
+  color: var(--muted);
+}
 .od-head {
   display: flex;
   align-items: center;
@@ -2690,6 +2723,10 @@ body {
   .orders-card,
   .od-card {
     padding: 20px;
+  }
+  .od-customer-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
   .footer-grid {
     grid-template-columns: 1fr;

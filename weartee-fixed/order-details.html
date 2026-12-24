@@ -134,6 +134,26 @@
             </div>
           </div>
 
+          <section class="od-card" aria-labelledby="odCustomerHeading">
+            <h2 class="od-section-title" id="odCustomerHeading">
+              Customer Information
+            </h2>
+            <dl class="od-customer-grid">
+              <div>
+                <dt>Customer name</dt>
+                <dd id="odCustomerName">—</dd>
+              </div>
+              <div>
+                <dt>Email address</dt>
+                <dd id="odCustomerEmail">—</dd>
+              </div>
+              <div>
+                <dt>Phone number</dt>
+                <dd id="odCustomerPhone">—</dd>
+              </div>
+            </dl>
+          </section>
+
           <div class="od-card">
             <h2 style="font-size: 1.3rem; margin-bottom: 6px">
               Items in This Order
@@ -142,16 +162,17 @@
           </div>
 
           <div class="od-card">
-            <h2 style="font-size: 1.3rem; margin-bottom: 16px">
-              Shipping Address
+            <h2 class="od-section-title">
+              Delivery Address
             </h2>
-            <p id="odAddress" style="color: var(--brown-700)"></p>
+            <p id="odAddress" class="od-address"></p>
+            <p id="odDeliveryNote" class="od-delivery-note" hidden></p>
             <hr class="divider" />
-            <h2 style="font-size: 1.3rem; margin-bottom: 10px">
+            <h2 class="od-section-title od-payment-title">
               Payment Method
             </h2>
-            <p id="odPayment" style="color: var(--brown-700)"></p>
-            <p id="odPaymentStatus" style="color: var(--muted); margin-top: 6px"></p>
+            <p id="odPayment" class="od-address"></p>
+            <p id="odPaymentStatus" class="od-payment-status"></p>
             <section
               class="transfer-instructions"
               id="transferInstructions"
