@@ -135,6 +135,28 @@
         </div>
       </div>
 
+      <section class="section product-reviews" id="productReviews">
+        <div class="section-head">
+          <div>
+            <h2>Customer reviews</h2>
+            <p class="review-note">Reviews are available after an order is delivered and are checked before publishing.</p>
+          </div>
+        </div>
+        <div class="reviews-list" id="reviewsList"><p class="muted">Loading reviews…</p></div>
+        <form class="review-form" id="reviewForm">
+          <h3>Share your experience</h3>
+          <p class="muted">Enter the order number and email used at checkout to verify your purchase.</p>
+          <div class="review-form-grid">
+            <label>Order number<input name="orderId" autocomplete="off" placeholder="WT12345" required maxlength="40" /></label>
+            <label>Checkout email<input name="email" type="email" autocomplete="email" required /></label>
+            <label>Your rating<select name="rating" required><option value="">Choose stars</option><option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option><option value="2">2 stars</option><option value="1">1 star</option></select></label>
+            <label class="review-body-field">Your review<textarea name="body" minlength="10" maxlength="1200" rows="4" placeholder="What should other shoppers know?" required></textarea></label>
+          </div>
+          <button class="btn btn-primary" type="submit">Submit review</button>
+          <p class="review-form-message" id="reviewFormMessage" aria-live="polite"></p>
+        </form>
+      </section>
+
       <section class="section">
         <div class="section-head">
           <h2>You May Also Like</h2>

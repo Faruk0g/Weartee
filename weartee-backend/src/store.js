@@ -106,6 +106,50 @@ async function listProducts() {
     .sort((a, b) => (a.sortIndex ?? 0) - (b.sortIndex ?? 0));
 }
 
+async function listReviewRatings() {
+  const { data, error } = await supabase
+    .from("wt_reviews")
+    .select("product_id,rating")
+    .eq("status", "approved");
+  check(error, "Load review ratings");
+  return data || [];
+}
+
+async function listReviews({ productId, status } = {}) {
+  let query = supabase.from("wt_reviews").select("*").order("created_at", { ascending: false });
+  if (productId) query = query.eq("product_id", productId);
+  if (status) query = query.eq("status", status);
+  const { data, error } = await query;
+  check(error, "Load product reviews");
+  return data || [];
+}
+
+async function createReview(review) {
+  const { data, error } = await supabase
+    .from("wt_reviews")
+    .insert(review)
+    .select("*")
+    .single();
+  if (error?.code === "23505") {
+    const err = new Error("You have already reviewed this product for that order");
+    err.status = 409;
+    throw err;
+  }
+  check(error, "Submit product review");
+  return data;
+}
+
+async function updateReviewStatus(id, status) {
+  const { data, error } = await supabase
+    .from("wt_reviews")
+    .update({ status })
+    .eq("id", id)
+    .select("*")
+    .maybeSingle();
+  check(error, "Update product review");
+  return data;
+}
+
 async function getProduct(id) {
   const { data, error } = await supabase
     .from("wt_products")
@@ -382,6 +426,10 @@ module.exports = {
   ensureSeeded,
   getMeta,
   listProducts,
+  listReviewRatings,
+  listReviews,
+  createReview,
+  updateReviewStatus,
   getProduct,
   saveProduct,
   uploadProductImage,

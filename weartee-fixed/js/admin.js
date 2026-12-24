@@ -10,6 +10,7 @@ const state = {
   key: sessionStorage.getItem("wt_admin_key") || "",
   orders: [],
   products: [],
+  reviews: [],
   current: null,
 };
 
@@ -68,6 +69,7 @@ function showView(name) {
   $("viewOrders").classList.toggle("hidden", name !== "orders");
   $("viewDetail").classList.toggle("hidden", name !== "detail");
   $("viewProducts").classList.toggle("hidden", name !== "products");
+  $("viewReviews").classList.toggle("hidden", name !== "reviews");
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === name);
   });
@@ -392,6 +394,52 @@ async function loadProducts() {
   renderProducts();
 }
 
+async function loadReviews() {
+  const status = $("reviewStatusFilter").value;
+  const res = await adminApi(`/api/admin/reviews?status=${encodeURIComponent(status)}`);
+  state.reviews = res.reviews || [];
+  renderReviews();
+}
+
+function renderReviews() {
+  if (!state.reviews.length) {
+    const label = $("reviewStatusFilter").selectedOptions[0].textContent.toLowerCase();
+    $("reviewsList").innerHTML = `<div class="empty">No ${escapeHTML(label)} reviews.</div>`;
+    return;
+  }
+  $("reviewsList").innerHTML = state.reviews.map((review) => `
+    <article class="review-admin-card">
+      <div class="review-admin-head">
+        <div><strong>${escapeHTML(review.productName)}</strong><div class="muted">${escapeHTML(review.customerName)} · ${escapeHTML(review.email)}</div></div>
+        <span class="review-admin-stars" aria-label="${review.rating} out of 5 stars">${"★".repeat(review.rating)}${"☆".repeat(5 - review.rating)}</span>
+      </div>
+      <p>${escapeHTML(review.body)}</p>
+      <div class="review-admin-foot"><span class="muted">Order #${escapeHTML(review.orderId)} · ${new Date(review.createdAt).toLocaleDateString("en-NG")}</span>
+        <div class="actions">
+          ${review.status !== "approved" ? `<button class="btn btn-primary" data-review-status="approved" data-review-id="${escapeHTML(review.id)}">Approve</button>` : ""}
+          ${review.status !== "rejected" ? `<button class="btn btn-secondary" data-review-status="rejected" data-review-id="${escapeHTML(review.id)}">Reject</button>` : ""}
+        </div>
+      </div>
+    </article>`).join("");
+  $("reviewsList").querySelectorAll("[data-review-status]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      const nextStatus = button.dataset.reviewStatus;
+      try {
+        await adminApi(`/api/admin/reviews/${encodeURIComponent(button.dataset.reviewId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: nextStatus }),
+        });
+        await loadReviews();
+        toast(nextStatus === "approved" ? "Review approved and published" : "Review rejected");
+      } catch (err) {
+        toast(err.message || "Review update failed");
+        button.disabled = false;
+      }
+    });
+  });
+}
+
 function renderProducts() {
   const q = ($("productSearch").value || "").trim().toLowerCase();
   const list = state.products.filter(
@@ -568,6 +616,9 @@ function wire() {
       if (btn.dataset.view === "products") {
         showView("products");
         loadProducts().catch((e) => toast(e.message));
+      } else if (btn.dataset.view === "reviews") {
+        showView("reviews");
+        loadReviews().catch((e) => toast(e.message));
       } else if (btn.dataset.view === "detail" && state.current) {
         showView("detail");
       } else {
@@ -590,6 +641,12 @@ function wire() {
     loadProducts().catch((e) => toast(e.message)),
   );
   $("productSearch").addEventListener("input", renderProducts);
+  $("refreshReviews").addEventListener("click", () =>
+    loadReviews().catch((e) => toast(e.message)),
+  );
+  $("reviewStatusFilter").addEventListener("change", () =>
+    loadReviews().catch((e) => toast(e.message)),
+  );
   $("productCreateForm").addEventListener("submit", createProduct);
 
   if (state.key) {

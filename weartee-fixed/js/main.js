@@ -272,6 +272,12 @@ function starHTML(rating) {
   return `<span class="stars">${out}</span>`;
 }
 
+function productRatingMarkup(rating) {
+  const count = Number(rating?.count) || 0;
+  if (!count) return `<span class="pc-no-rating">No reviews yet</span>`;
+  return `${starHTML(rating)} <span>${Number(rating.star).toFixed(1)} (${count})</span>`;
+}
+
 function categoryLabel(slug) {
   const c = CATEGORIES.find((c) => c.slug === slug);
   return c ? c.label : slug;
@@ -316,7 +322,7 @@ function productCard(product) {
     <div class="pc-body">
       <span class="pc-cat">${category}</span>
       <h3 class="pc-name"><a href="product.html?id=${productId}">${productName}</a></h3>
-      <div class="pc-rating">${starHTML(product.rating)} <span>${product.rating.star} (${product.rating.count})</span></div>
+      <div class="pc-rating">${productRatingMarkup(product.rating)}</div>
       <div class="pc-foot">
         <span class="pc-price">${formatPrice(product.price)}</span>
         <button class="pc-add" data-add="${productId}" aria-label="${outOfStock ? `${productName} is out of stock` : `Add ${productName} to cart`}" title="${outOfStock ? "Out of stock" : "Add to cart"}" ${outOfStock ? "disabled" : ""}>

@@ -53,6 +53,34 @@ function addToCart(buyNow) {
   }
 }
 
+async function loadProductReviews(productId) {
+  const list = document.getElementById("reviewsList");
+  if (!window.WearteeAPI) {
+    list.innerHTML = `<p class="muted">Reviews are unavailable right now.</p>`;
+    return;
+  }
+  try {
+    const res = await window.WearteeAPI.api(
+      `/api/products/${encodeURIComponent(productId)}/reviews`,
+    );
+    const reviews = res.reviews || [];
+    list.innerHTML = reviews.length
+      ? reviews.map((review) => `
+          <article class="customer-review">
+            <div class="customer-review-head">
+              <strong>${escapeHTML(review.customerName)}</strong>
+              <span class="review-stars" aria-label="${review.rating} out of 5 stars">${"★".repeat(review.rating)}${"☆".repeat(5 - review.rating)}</span>
+            </div>
+            <p>${escapeHTML(review.body)}</p>
+            <time datetime="${escapeHTML(review.createdAt)}">${formatDate(review.createdAt)}</time>
+          </article>`).join("")
+      : `<div class="reviews-empty">No reviews yet. If you’ve received this item, you can be the first to share your experience.</div>`;
+  } catch (err) {
+    console.warn("Could not load customer reviews", err);
+    list.innerHTML = `<p class="muted">Couldn’t load reviews. Please refresh to try again.</p>`;
+  }
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   if (window.WearteeAPI) await loadCatalogFromServer();
   const id = new URLSearchParams(window.location.search).get("id");
@@ -103,7 +131,41 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("pdName").textContent = product.name;
   document.getElementById("pdPrice").textContent = formatPrice(product.price);
-  document.getElementById("pdRating").innerHTML = `${starHTML(product.rating)} <span>${product.rating.star} · ${product.rating.count} reviews</span>`;
+  const reviewCount = Number(product.rating?.count) || 0;
+  document.getElementById("pdRating").innerHTML = reviewCount
+    ? `${starHTML(product.rating)} <span>${Number(product.rating.star).toFixed(1)} · ${reviewCount} review${reviewCount === 1 ? "" : "s"}</span>`
+    : `<span class="pd-no-reviews">No reviews yet</span>`;
+  loadProductReviews(product.id);
+
+  const reviewForm = document.getElementById("reviewForm");
+  reviewForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const message = document.getElementById("reviewFormMessage");
+    const submit = reviewForm.querySelector('button[type="submit"]');
+    const values = new FormData(reviewForm);
+    submit.disabled = true;
+    submit.textContent = "Submitting…";
+    message.textContent = "";
+    try {
+      await window.WearteeAPI.api("/api/reviews", {
+        method: "POST",
+        body: JSON.stringify({
+          productId: product.id,
+          orderId: values.get("orderId"),
+          email: values.get("email"),
+          rating: Number(values.get("rating")),
+          body: values.get("body"),
+        }),
+      });
+      reviewForm.reset();
+      message.textContent = "Thanks! Your verified-purchase review is waiting for approval.";
+    } catch (err) {
+      message.textContent = err.message || "Could not submit your review. Please try again.";
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Submit review";
+    }
+  });
   document.getElementById("pdCat").textContent = categoryLabel(product.category);
   document.getElementById("pdCat").href = `shop.html?category=${product.category}`;
   document.getElementById("crumbCat").textContent = categoryLabel(product.category);

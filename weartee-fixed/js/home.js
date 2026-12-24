@@ -34,7 +34,7 @@ document.addEventListener("DOMContentLoaded", () => {
       </a>`;
   }).join("");
 
-  const best = [...products].sort((a, b) => b.rating.count - a.rating.count).slice(0, 10);
+  const best = [...products].slice(0, 10);
   const newest = [...products].slice(-10).reverse();
   document.getElementById("bestCarousel").innerHTML = best.map(productCard).join("");
   document.getElementById("newCarousel").innerHTML = newest.map(productCard).join("");
@@ -48,9 +48,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.addEventListener("products:updated", () => {
-    const best = [...products]
-      .sort((a, b) => b.rating.count - a.rating.count)
-      .slice(0, 10);
+    const best = [...products].slice(0, 10);
     const newest = [...products].slice(-10).reverse();
     document.getElementById("bestCarousel").innerHTML = best
       .map(productCard)

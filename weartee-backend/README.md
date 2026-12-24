@@ -89,6 +89,16 @@ the Paystack webhook URL as `https://YOUR-RENDER-DOMAIN/api/webhooks/paystack`.
 The server initializes and verifies payments, checks amount, currency, email,
 and reference, and expires unpaid checkout reservations after 30 minutes.
 
+## Verified product reviews
+
+Before deploying customer reviews, run
+`migrations/20261225_product_reviews.sql` in Supabase SQL Editor. This clears
+the old placeholder ratings and creates the reviews table. Customers can submit
+one review per product on a delivered order by entering the order number and
+checkout email on the product page. Reviews remain pending until an admin opens
+**Product reviews** and approves them; only approved reviews appear publicly
+and contribute to product rating totals.
+
 ## Admin product catalog
 
 In `admin.html`, open **Products / stock** to add a product with an uploaded

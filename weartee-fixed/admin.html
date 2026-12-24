@@ -352,6 +352,33 @@
         font-size: 0.8rem;
         color: var(--muted);
       }
+      .review-admin-card {
+        margin: 0 14px 12px;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+      }
+      .review-admin-head,
+      .review-admin-foot {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+      }
+      .review-admin-card p {
+        margin: 12px 0;
+        line-height: 1.55;
+        overflow-wrap: anywhere;
+      }
+      .review-admin-stars {
+        color: #a75d6a;
+        white-space: nowrap;
+      }
+      .review-admin-foot {
+        align-items: center;
+        flex-wrap: wrap;
+      }
       .actions {
         display: flex;
         gap: 8px;
@@ -467,6 +494,7 @@
         <div class="brand">WEAR<em>TEE</em> Admin</div>
         <button class="nav-btn active" data-view="orders">Orders</button>
         <button class="nav-btn" data-view="products">Products / stock</button>
+        <button class="nav-btn" data-view="reviews">Product reviews</button>
         <button class="nav-btn" data-view="detail" id="navDetail" disabled>
           Order detail
         </button>
@@ -635,6 +663,23 @@
             </form>
             <p class="muted" style="padding: 0 14px">Changes save to the live catalog. Set stock to 0 to show Out of Stock.</p>
             <div class="prod-grid" id="productsGrid"></div>
+          </div>
+        </section>
+
+        <section id="viewReviews" class="hidden">
+          <div class="topbar">
+            <h2>Product reviews</h2>
+            <button class="btn btn-secondary" id="refreshReviews">Refresh</button>
+          </div>
+          <div class="panel">
+            <div class="toolbar">
+              <select id="reviewStatusFilter" aria-label="Review status">
+                <option value="pending">Pending approval</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+            <div id="reviewsList"><div class="empty">Loading reviews…</div></div>
           </div>
         </section>
       </main>

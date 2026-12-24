@@ -138,6 +138,27 @@ function pricing(items, meta, stateName) {
   return { subtotal, shippingFee, total: subtotal + shippingFee };
 }
 
+async function withProductRatings(products) {
+  const rows = await store.listReviewRatings();
+  const totals = new Map();
+  for (const row of rows) {
+    const current = totals.get(row.product_id) || { sum: 0, count: 0 };
+    current.sum += Number(row.rating) || 0;
+    current.count += 1;
+    totals.set(row.product_id, current);
+  }
+  return products.map((product) => {
+    const total = totals.get(product.id) || { sum: 0, count: 0 };
+    return {
+      ...product,
+      rating: {
+        star: total.count ? Math.round((total.sum / total.count) * 10) / 10 : 0,
+        count: total.count,
+      },
+    };
+  });
+}
+
 function sanitizeItems(rawItems, products) {
   if (!Array.isArray(rawItems) || !rawItems.length)
     return { error: "Cart is empty" };
@@ -640,14 +661,74 @@ async function handle(req, res) {
           (p) => p.name.toLowerCase().includes(q) || p.category.includes(q),
         );
       }
-      return send(res, 200, { products: list });
+      return send(res, 200, { products: await withProductRatings(list) });
+    }
+
+    if (method === "GET" && path.startsWith("/api/products/") && path.endsWith("/reviews")) {
+      const id = decodeURIComponent(path.slice("/api/products/".length, -"/reviews".length));
+      if (!(await store.getProduct(id))) return send(res, 404, { error: "Product not found" });
+      const reviews = await store.listReviews({ productId: id, status: "approved" });
+      return send(res, 200, {
+        reviews: reviews.map(({ id: reviewId, customer_name, rating, body, created_at }) => ({
+          id: reviewId,
+          customerName: customer_name,
+          rating,
+          body,
+          createdAt: created_at,
+        })),
+      });
     }
 
     if (method === "GET" && path.startsWith("/api/products/")) {
       const id = decodeURIComponent(path.slice("/api/products/".length));
       const product = await store.getProduct(id);
       if (!product) return send(res, 404, { error: "Product not found" });
-      return send(res, 200, { product });
+      const [ratedProduct] = await withProductRatings([product]);
+      return send(res, 200, { product: ratedProduct });
+    }
+
+    if (method === "POST" && path === "/api/reviews") {
+      if (rateLimited(req, 8, 10 * 60 * 1000)) {
+        return send(res, 429, { error: "Too many review attempts. Try again later." });
+      }
+      const body = await readBody(req);
+      const orderId = String(body.orderId || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const productId = String(body.productId || "").trim();
+      const rating = Number(body.rating);
+      const reviewBody = String(body.body || "").trim();
+      if (!orderId || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return send(res, 400, { error: "Enter the order number and checkout email" });
+      }
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return send(res, 400, { error: "Choose a rating from 1 to 5 stars" });
+      }
+      if (reviewBody.length < 10 || reviewBody.length > 1200) {
+        return send(res, 400, { error: "Review must be 10 to 1200 characters" });
+      }
+      const [order, product] = await Promise.all([
+        store.getOrder(orderId),
+        store.getProduct(productId),
+      ]);
+      if (!order || !sameEmail(order.shipping?.email, email)) {
+        return send(res, 404, { error: "Order not found for that email" });
+      }
+      if (order.status !== "Delivered") {
+        return send(res, 409, { error: "You can review an item after its order is delivered" });
+      }
+      if (!product || !order.items?.some((item) => item.id === productId)) {
+        return send(res, 400, { error: "That product is not in this order" });
+      }
+      const review = await store.createReview({
+        product_id: productId,
+        order_id: orderId,
+        email,
+        customer_name: String(order.shipping.name || "Weartee customer").slice(0, 100),
+        rating,
+        body: reviewBody,
+        status: "pending",
+      });
+      return send(res, 201, { review: { id: review.id, status: review.status } });
     }
 
     if (method === "POST" && path === "/api/auth/register") {
@@ -976,6 +1057,46 @@ async function handle(req, res) {
       }
       const products = await store.listProducts();
       return send(res, 200, { products });
+    }
+
+    if (method === "GET" && path === "/api/admin/reviews") {
+      if (!isAdmin(req)) return send(res, 401, { error: "Admin key required" });
+      const status = String(url.searchParams.get("status") || "pending");
+      if (!["pending", "approved", "rejected"].includes(status)) {
+        return send(res, 400, { error: "Invalid review status" });
+      }
+      const [reviews, products] = await Promise.all([
+        store.listReviews({ status }),
+        store.listProducts(),
+      ]);
+      const names = new Map(products.map((product) => [product.id, product.name]));
+      return send(res, 200, {
+        reviews: reviews.map((review) => ({
+          id: review.id,
+          productId: review.product_id,
+          productName: names.get(review.product_id) || "Removed product",
+          orderId: review.order_id,
+          customerName: review.customer_name,
+          email: review.email,
+          rating: review.rating,
+          body: review.body,
+          status: review.status,
+          createdAt: review.created_at,
+        })),
+      });
+    }
+
+    if (method === "PATCH" && path.startsWith("/api/admin/reviews/")) {
+      if (!isAdmin(req)) return send(res, 401, { error: "Admin key required" });
+      const id = decodeURIComponent(path.slice("/api/admin/reviews/".length));
+      const body = await readBody(req);
+      const status = String(body.status || "");
+      if (!["approved", "rejected"].includes(status)) {
+        return send(res, 400, { error: "Review status must be approved or rejected" });
+      }
+      const review = await store.updateReviewStatus(id, status);
+      if (!review) return send(res, 404, { error: "Review not found" });
+      return send(res, 200, { review: { id: review.id, status: review.status } });
     }
 
     if (method === "POST" && path === "/api/admin/products") {
