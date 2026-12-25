@@ -66,6 +66,7 @@ async function adminApi(path, options = {}) {
 }
 
 function showView(name) {
+  $("viewOverview").classList.toggle("hidden", name !== "overview");
   $("viewOrders").classList.toggle("hidden", name !== "orders");
   $("viewDetail").classList.toggle("hidden", name !== "detail");
   $("viewProducts").classList.toggle("hidden", name !== "products");
@@ -73,6 +74,64 @@ function showView(name) {
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === name);
   });
+}
+
+function localDateKey(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function renderOverview() {
+  const pending = state.orders.filter((order) => order.status === "Pending").length;
+  const awaitingPayment = state.orders.filter((order) =>
+    ["Awaiting Payment", "Awaiting Transfer"].includes(order.paymentStatus),
+  ).length;
+  const paidOrders = state.orders.filter(
+    (order) => order.paymentStatus === "Paid" && order.status !== "Cancelled",
+  );
+  const paidRevenue = paidOrders.reduce((total, order) => total + (Number(order.total) || 0), 0);
+  const outOfStock = state.products.filter((product) => product.stock != null && Number(product.stock) <= 0).length;
+  const lowStock = state.products.filter((product) =>
+    product.stock != null && Number(product.stock) > 0 && Number(product.stock) <= 5,
+  ).length;
+
+  $("dashboardStats").innerHTML = `
+    <div class="stat"><b>${state.orders.length}</b><span>Total orders</span></div>
+    <div class="stat warning"><b>${pending}</b><span>Awaiting confirmation</span></div>
+    <div class="stat warning"><b>${awaitingPayment}</b><span>Awaiting payment</span></div>
+    <div class="stat"><b>${paidOrders.length}</b><span>Paid orders</span></div>
+    <div class="stat revenue"><b>${money(paidRevenue)}</b><span>Revenue from paid orders</span></div>
+    <div class="stat ${outOfStock ? "alert" : "warning"}"><b>${outOfStock}</b><span>Out of stock</span></div>
+    <div class="stat ${lowStock ? "warning" : ""}"><b>${lowStock}</b><span>Low stock (1–5 units)</span></div>`;
+
+  const recent = [...state.orders]
+    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
+    .slice(0, 6);
+  $("recentOrdersTable").innerHTML = recent.length
+    ? `<table>
+        <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Status</th><th>Payment</th><th>Total</th><th></th></tr></thead>
+        <tbody>${recent.map((order) => `
+          <tr>
+            <td><b>#${escapeHTML(order.id)}</b></td>
+            <td>${escapeHTML(order.shipping?.name || "—")}</td>
+            <td>${order.date ? new Date(order.date).toLocaleDateString("en-NG") : "—"}</td>
+            <td><span class="${badgeClass(order.status)}">${escapeHTML(order.status)}</span></td>
+            <td>${escapeHTML(order.paymentStatus || "—")}</td>
+            <td><b>${money(order.total)}</b></td>
+            <td><button type="button" class="btn btn-secondary btn-sm" data-overview-order="${escapeHTML(order.id)}">Open</button></td>
+          </tr>`).join("")}</tbody>
+      </table>`
+    : `<div class="empty">No orders yet.</div>`;
+  $("recentOrdersTable").querySelectorAll("[data-overview-order]").forEach((button) => {
+    button.addEventListener("click", () => openOrder(button.dataset.overviewOrder));
+  });
+}
+
+async function loadOverview() {
+  $("dashboardStats").innerHTML = `<div class="empty">Loading overview…</div>`;
+  await Promise.all([loadOrders(), loadProducts()]);
+  renderOverview();
 }
 
 function renderStats() {
@@ -90,8 +149,18 @@ function renderStats() {
 function filteredOrders() {
   const q = ($("orderSearch").value || "").trim().toLowerCase();
   const st = $("statusFilter").value;
+  const from = $("orderDateFrom").value;
+  const to = $("orderDateTo").value;
+  const minTotal = $("orderMinTotal").value === "" ? null : Number($("orderMinTotal").value);
+  const maxTotal = $("orderMaxTotal").value === "" ? null : Number($("orderMaxTotal").value);
   return state.orders.filter((o) => {
     if (st && o.status !== st) return false;
+    const date = localDateKey(o.date);
+    if (from && (!date || date < from)) return false;
+    if (to && (!date || date > to)) return false;
+    const total = Number(o.total) || 0;
+    if (minTotal !== null && total < minTotal) return false;
+    if (maxTotal !== null && total > maxTotal) return false;
     if (!q) return true;
     const blob = [
       o.id,
@@ -99,6 +168,8 @@ function filteredOrders() {
       o.shipping?.email,
       o.shipping?.phone,
       o.status,
+      o.payment,
+      o.paymentStatus,
     ]
       .join(" ")
       .toLowerCase();
@@ -108,6 +179,7 @@ function filteredOrders() {
 
 function renderOrdersTable() {
   const list = filteredOrders();
+  $("orderFilterSummary").textContent = `Showing ${list.length} of ${state.orders.length} orders`;
   if (!list.length) {
     $("ordersTableWrap").innerHTML =
       `<div class="empty">No orders match your filters.</div>`;
@@ -130,13 +202,13 @@ function renderOrdersTable() {
           .map((o) => {
             const d = o.date ? new Date(o.date).toLocaleString("en-NG") : "—";
             return `
-            <tr data-id="${o.id}">
-              <td><b>#${o.id}</b><div class="item-meta">${(o.items || []).length} line(s)</div></td>
-              <td>${o.shipping?.name || "—"}<div class="item-meta">${o.shipping?.email || ""}</div></td>
+            <tr data-id="${escapeHTML(o.id)}">
+              <td><b>#${escapeHTML(o.id)}</b><div class="item-meta">${(o.items || []).length} line(s)</div></td>
+              <td>${escapeHTML(o.shipping?.name || "—")}<div class="item-meta">${escapeHTML(o.shipping?.email || "")}</div></td>
               <td>${d}</td>
-              <td><span class="${badgeClass(o.status)}">${o.status}</span></td>
+              <td><span class="${badgeClass(o.status)}">${escapeHTML(o.status)}</span></td>
               <td><b>${money(o.total)}</b></td>
-              <td><button type="button" class="btn btn-secondary btn-sm" data-open-order="${o.id}">View details</button></td>
+              <td><button type="button" class="btn btn-secondary btn-sm" data-open-order="${escapeHTML(o.id)}">View details</button></td>
             </tr>`;
           })
           .join("")}
@@ -170,6 +242,14 @@ async function loadOrders() {
     .map((s) => `<option value="${s}">${s}</option>`)
     .join("");
   renderStats();
+  renderOrdersTable();
+}
+
+function clearOrderFilters() {
+  ["orderSearch", "orderDateFrom", "orderDateTo", "orderMinTotal", "orderMaxTotal"].forEach((id) => {
+    $(id).value = "";
+  });
+  $("statusFilter").value = "";
   renderOrdersTable();
 }
 
@@ -590,7 +670,8 @@ async function tryLogin() {
     localStorage.setItem("wt_admin_api", state.apiBase);
     $("loginView").classList.add("hidden");
     $("appView").classList.remove("hidden");
-    await loadOrders();
+    showView("overview");
+    await loadOverview();
   } catch (err) {
     $("loginError").textContent = err.message || "Login failed";
   }
@@ -619,6 +700,9 @@ function wire() {
       } else if (btn.dataset.view === "reviews") {
         showView("reviews");
         loadReviews().catch((e) => toast(e.message));
+      } else if (btn.dataset.view === "overview") {
+        showView("overview");
+        loadOverview().catch((e) => toast(e.message));
       } else if (btn.dataset.view === "detail" && state.current) {
         showView("detail");
       } else {
@@ -632,6 +716,15 @@ function wire() {
   );
   $("orderSearch").addEventListener("input", renderOrdersTable);
   $("statusFilter").addEventListener("change", renderOrdersTable);
+  ["orderDateFrom", "orderDateTo", "orderMinTotal", "orderMaxTotal"].forEach((id) => {
+    $(id).addEventListener("input", renderOrdersTable);
+    $(id).addEventListener("change", renderOrdersTable);
+  });
+  $("clearOrderFilters").addEventListener("click", clearOrderFilters);
+  $("refreshOverview").addEventListener("click", () =>
+    loadOverview().catch((e) => toast(e.message)),
+  );
+  $("overviewAllOrders").addEventListener("click", () => showView("orders"));
   $("backToOrders").addEventListener("click", () => showView("orders"));
   $("saveItemsBtn").addEventListener("click", saveItems);
   $("saveStatusBtn").addEventListener("click", () => saveStatus(false));

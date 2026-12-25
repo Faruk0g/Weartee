@@ -213,6 +213,42 @@
         color: var(--muted);
         font-size: 0.85rem;
       }
+      .dashboard-subtitle {
+        margin: 6px 0 0;
+      }
+      .dashboard-stats .stat {
+        min-height: 92px;
+      }
+      .dashboard-stats .stat b {
+        color: var(--brown);
+      }
+      .dashboard-stats .stat.revenue b {
+        color: var(--ok);
+        font-size: 1.2rem;
+      }
+      .dashboard-stats .stat.alert b {
+        color: var(--danger);
+      }
+      .dashboard-stats .stat.warning b {
+        color: var(--warn);
+      }
+      .filter-summary {
+        padding: 0 14px 10px;
+        font-size: 0.82rem;
+      }
+      .toolbar #orderSearch {
+        flex: 2 1 230px;
+      }
+      .toolbar #orderDateFrom,
+      .toolbar #orderDateTo,
+      .toolbar #orderMinTotal,
+      .toolbar #orderMaxTotal {
+        min-width: 145px;
+        flex: 1 1 145px;
+      }
+      .toolbar #clearOrderFilters {
+        flex: 0 0 auto;
+      }
 
       .panel {
         background: var(--panel);
@@ -492,7 +528,8 @@
     <div id="appView" class="shell hidden">
       <aside class="side">
         <div class="brand">WEAR<em>TEE</em> Admin</div>
-        <button class="nav-btn active" data-view="orders">Orders</button>
+        <button class="nav-btn active" data-view="overview">Overview</button>
+        <button class="nav-btn" data-view="orders">Orders</button>
         <button class="nav-btn" data-view="products">Products / stock</button>
         <button class="nav-btn" data-view="reviews">Product reviews</button>
         <button class="nav-btn" data-view="detail" id="navDetail" disabled>
@@ -511,7 +548,19 @@
       </aside>
 
       <main class="main">
-        <section id="viewOrders">
+        <section id="viewOverview">
+          <div class="topbar">
+            <div><h2>Overview</h2><p class="muted dashboard-subtitle">A snapshot of orders, payments, and stock.</p></div>
+            <button class="btn btn-secondary" id="refreshOverview">Refresh</button>
+          </div>
+          <div class="stats dashboard-stats" id="dashboardStats"><div class="empty">Loading overview…</div></div>
+          <div class="panel">
+            <div class="toolbar"><strong>Recent orders</strong><button class="btn btn-secondary btn-sm" id="overviewAllOrders">View all orders</button></div>
+            <div id="recentOrdersTable"><div class="empty">Loading orders…</div></div>
+          </div>
+        </section>
+
+        <section id="viewOrders" class="hidden">
           <div class="topbar">
             <h2>Customer orders</h2>
             <button class="btn btn-secondary" id="refreshOrders">
@@ -528,7 +577,13 @@
               <select id="statusFilter">
                 <option value="">All statuses</option>
               </select>
+              <input id="orderDateFrom" type="date" aria-label="Orders from date" />
+              <input id="orderDateTo" type="date" aria-label="Orders through date" />
+              <input id="orderMinTotal" type="number" min="0" step="100" placeholder="Min total ₦" aria-label="Minimum order total" />
+              <input id="orderMaxTotal" type="number" min="0" step="100" placeholder="Max total ₦" aria-label="Maximum order total" />
+              <button class="btn btn-secondary btn-sm" id="clearOrderFilters" type="button">Clear filters</button>
             </div>
+            <div class="filter-summary muted" id="orderFilterSummary"></div>
             <div id="ordersTableWrap">
               <div class="empty">Loading orders…</div>
             </div>
