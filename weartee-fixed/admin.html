@@ -340,6 +340,74 @@
         grid-template-columns: 1.3fr 0.9fr;
         gap: 16px;
       }
+      .detail-header-meta {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 7px;
+        color: var(--muted);
+        font-size: 0.84rem;
+      }
+      .detail-item-count {
+        color: var(--muted);
+        font-size: 0.85rem;
+        font-weight: 500;
+      }
+      .detail-payment-method,
+      .detail-total-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+      .detail-payment-method {
+        padding: 0 0 12px;
+        margin-bottom: 14px;
+        border-bottom: 1px solid var(--line);
+      }
+      .detail-payment-method span,
+      .detail-total-row span {
+        color: var(--muted);
+      }
+      .detail-totals {
+        display: grid;
+        gap: 10px;
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+      .detail-total-row.detail-grand-total {
+        padding-top: 12px;
+        border-top: 1px solid var(--line);
+        font-size: 1.08rem;
+      }
+      .detail-grand-total b {
+        color: var(--pink);
+        font-size: 1.2rem;
+      }
+      .customer-facts {
+        display: grid;
+        gap: 13px;
+      }
+      .customer-facts > div {
+        display: grid;
+        gap: 3px;
+      }
+      .customer-facts span {
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+      .customer-facts strong {
+        color: var(--ink);
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      .customer-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 16px;
+      }
       @media (max-width: 960px) {
         .shell {
           grid-template-columns: 1fr;
@@ -369,11 +437,24 @@
       }
       .item-row {
         display: grid;
-        grid-template-columns: 1fr 90px 110px 40px;
+        grid-template-columns: 56px minmax(130px, 1fr) 74px 120px 40px;
         gap: 8px;
         align-items: center;
         padding: 10px 0;
         border-bottom: 1px solid var(--line);
+      }
+      .item-thumb {
+        width: 56px;
+        height: 68px;
+        object-fit: cover;
+        border-radius: 8px;
+        background: var(--bg);
+      }
+      .detail-input-label {
+        display: grid;
+        gap: 4px;
+        color: var(--muted);
+        font-size: 0.72rem;
       }
       .item-row input {
         width: 100%;
@@ -387,6 +468,26 @@
       .item-meta {
         font-size: 0.8rem;
         color: var(--muted);
+      }
+      @media (max-width: 700px) {
+        .item-row {
+          grid-template-columns: 48px minmax(0, 1fr) 40px;
+          gap: 8px;
+        }
+        .item-thumb {
+          width: 48px;
+          height: 58px;
+        }
+        .item-row .detail-qty {
+          grid-column: 1 / 2;
+        }
+        .item-row .detail-price {
+          grid-column: 2 / 4;
+        }
+        .item-row [data-remove] {
+          grid-column: 3 / 4;
+          grid-row: 1;
+        }
       }
       .review-admin-card {
         margin: 0 14px 12px;
@@ -592,7 +693,7 @@
 
         <section id="viewDetail" class="hidden">
           <div class="topbar">
-            <h2 id="detailTitle">Order</h2>
+            <div><h2 id="detailTitle">Order</h2><div class="detail-header-meta" id="detailHeaderMeta"></div></div>
             <button class="btn btn-secondary" id="backToOrders">
               Back to orders
             </button>
@@ -600,7 +701,7 @@
           <div class="layout-detail">
             <div>
               <div class="card">
-                <h3>Items (edit quantity & price)</h3>
+                <h3>Items ordered <span class="detail-item-count" id="detailItemCount"></span></h3>
                 <div id="detailItems"></div>
                 <div class="actions">
                   <button class="btn btn-primary" id="saveItemsBtn">
@@ -609,18 +710,14 @@
                 </div>
               </div>
               <div class="card">
-                <h3>Customer</h3>
+                <h3>Customer &amp; delivery</h3>
                 <div id="detailCustomer" class="muted"></div>
               </div>
             </div>
             <div>
               <div class="card">
-                <h3>Status & email</h3>
-                <div class="field">
-                  <label for="detailStatus">Order status</label>
-                  <select id="detailStatus"></select>
-                  <small class="muted">Cancelling before shipment returns reserved stock and notifies the customer. Refund paid orders separately.</small>
-                </div>
+                <h3>Payment summary</h3>
+                <div class="detail-payment-method" id="detailPaymentMethod"></div>
                 <div class="field">
                   <label for="detailPaymentStatus">Payment status</label>
                   <select id="detailPaymentStatus">
@@ -631,6 +728,19 @@
                   </select>
                 </div>
                 <div class="field">
+                  <label for="detailShipping">Shipping fee (₦)</label>
+                  <input id="detailShipping" type="number" min="0" step="100" />
+                </div>
+                <div id="detailTotals" class="detail-totals"></div>
+              </div>
+              <div class="card">
+                <h3>Order status &amp; customer update</h3>
+                <div class="field">
+                  <label for="detailStatus">Order status</label>
+                  <select id="detailStatus"></select>
+                  <small class="muted">Cancelling before shipment returns reserved stock. Refund paid orders separately.</small>
+                </div>
+                <div class="field">
                   <label for="emailMessage"
                     >Extra note to customer (optional)</label
                   >
@@ -639,15 +749,6 @@
                     placeholder="e.g. Rider will call on arrival between 2–5pm"
                   ></textarea>
                 </div>
-                <div class="field">
-                  <label for="detailShipping">Shipping fee (₦)</label>
-                  <input id="detailShipping" type="number" min="0" step="100" />
-                </div>
-                <div
-                  id="detailTotals"
-                  class="muted"
-                  style="margin-bottom: 12px"
-                ></div>
                 <div class="actions">
                   <button class="btn btn-primary" id="saveStatusBtn">
                     Save status

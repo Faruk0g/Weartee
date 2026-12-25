@@ -82,6 +82,21 @@ function localDateKey(value) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function whatsappNumber(value) {
+  let digits = String(value || "").replace(/\D/g, "");
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("0")) digits = `234${digits.slice(1)}`;
+  return digits;
+}
+
+function renderDetailHeaderMeta(order) {
+  $("detailHeaderMeta").innerHTML = `
+    <span class="${badgeClass(order.status)}">${escapeHTML(order.status)}</span>
+    <span>Placed ${order.date ? new Date(order.date).toLocaleString("en-NG") : "—"}</span>`;
+  const itemCount = (order.items || []).reduce((count, item) => count + (Number(item.qty) || 0), 0);
+  $("detailItemCount").textContent = `· ${itemCount} item${itemCount === 1 ? "" : "s"}`;
+}
+
 function renderOverview() {
   const pending = state.orders.filter((order) => order.status === "Pending").length;
   const awaitingPayment = state.orders.filter((order) =>
@@ -259,6 +274,7 @@ function openOrder(id) {
   state.current = JSON.parse(JSON.stringify(order));
   $("navDetail").disabled = false;
   $("detailTitle").textContent = `Order #${order.id}`;
+  renderDetailHeaderMeta(order);
   const editableStatuses =
     order.status === "Cancelled"
       ? ["Cancelled"]
@@ -289,13 +305,20 @@ function openOrder(id) {
     order.paymentStatus || paymentStatuses[0];
   $("detailShipping").value = order.shippingFee ?? 0;
   $("emailMessage").value = "";
+  $("detailPaymentMethod").innerHTML = `<span>Payment method</span><strong>${escapeHTML(order.payment || "—")}</strong>`;
   $("detailCustomer").innerHTML = `
-    <div><b>${order.shipping?.name || ""}</b></div>
-    <div>${order.shipping?.email || ""} · ${order.shipping?.phone || ""}</div>
-    <div style="margin-top:8px;">${order.shipping?.address || ""}, ${order.shipping?.city || ""} — ${order.shipping?.state || ""}</div>
-    ${order.shipping?.note ? `<div style="margin-top:8px;"><em>Note: ${order.shipping.note}</em></div>` : ""}
-    <div style="margin-top:8px;">Payment: ${order.payment || "—"}</div>
-    <div style="margin-top:8px;">Payment status: ${order.paymentStatus || "Pending"}</div>
+    <div class="customer-facts">
+      <div><span>Name</span><strong>${escapeHTML(order.shipping?.name || "—")}</strong></div>
+      <div><span>Email</span><strong>${escapeHTML(order.shipping?.email || "—")}</strong></div>
+      <div><span>Phone</span><strong>${escapeHTML(order.shipping?.phone || "—")}</strong></div>
+      <div class="customer-address"><span>Delivery address</span><strong>${escapeHTML([order.shipping?.address, order.shipping?.city, order.shipping?.state].filter(Boolean).join(", ") || "—")}</strong></div>
+      ${order.shipping?.note ? `<div class="customer-address"><span>Delivery note</span><strong>${escapeHTML(order.shipping.note)}</strong></div>` : ""}
+    </div>
+    <div class="customer-actions">
+      ${order.shipping?.email ? `<a class="btn btn-secondary btn-sm" href="mailto:${encodeURIComponent(order.shipping.email)}?subject=${encodeURIComponent(`Weartee order ${order.id}`)}">Email customer</a>` : ""}
+      ${whatsappNumber(order.shipping?.phone) ? `<a class="btn btn-secondary btn-sm" href="https://wa.me/${whatsappNumber(order.shipping.phone)}?text=${encodeURIComponent(`Hello ${order.shipping?.name || ""}, I’m contacting you about Weartee order ${order.id}.`)}" target="_blank" rel="noopener noreferrer">WhatsApp customer</a>` : ""}
+      ${order.shipping?.phone ? `<a class="btn btn-secondary btn-sm" href="tel:${String(order.shipping.phone).replace(/[^+\d]/g, "")}">Call customer</a>` : ""}
+    </div>
   `;
   renderDetailItems();
   renderDetailTotals();
@@ -305,16 +328,19 @@ function openOrder(id) {
 function renderDetailItems() {
   const order = state.current;
   if (!order) return;
+  renderDetailHeaderMeta(order);
   $("detailItems").innerHTML = (order.items || [])
     .map((item, idx) => {
       return `
       <div class="item-row" data-idx="${idx}">
+        <img class="item-thumb" src="${escapeHTML(item.image || "")}" alt="${escapeHTML(item.name || "Ordered product")}" />
         <div>
-          <div class="item-name">${item.name}</div>
-          <div class="item-meta">${item.size || "-"} · ${item.color || "-"}</div>
+          <div class="item-name">${escapeHTML(item.name || "Product")}</div>
+          <div class="item-meta">${escapeHTML(item.size || "-")} · ${escapeHTML(item.color || "-")}</div>
+          <div class="item-meta">Line total: <b data-line-total>${money((Number(item.price) || 0) * (Number(item.qty) || 0))}</b></div>
         </div>
-        <input type="number" min="1" max="99" data-field="qty" value="${item.qty}" title="Quantity" />
-        <input type="number" min="0" step="100" data-field="price" value="${item.price}" title="Unit price" />
+        <label class="detail-input-label detail-qty">Qty<input type="number" min="1" max="99" data-field="qty" value="${Number(item.qty) || 1}" title="Quantity" /></label>
+        <label class="detail-input-label detail-price">Unit price<input type="number" min="0" step="100" data-field="price" value="${Number(item.price) || 0}" title="Unit price" /></label>
         <button class="btn btn-danger" data-remove="${idx}" title="Remove line" type="button">×</button>
       </div>`;
     })
@@ -332,6 +358,10 @@ function renderDetailItems() {
         if (field === "price") val = Math.max(0, val || 0);
         state.current.items[idx][field] = val;
         input.value = val;
+        row.querySelector("[data-line-total]").textContent = money(
+          (Number(state.current.items[idx].price) || 0) * (Number(state.current.items[idx].qty) || 0),
+        );
+        renderDetailHeaderMeta(state.current);
         renderDetailTotals();
       });
     });
@@ -357,9 +387,9 @@ function renderDetailTotals() {
   const subtotal = (order.items || []).reduce((n, i) => n + i.price * i.qty, 0);
   const shipping = Number($("detailShipping").value || 0);
   $("detailTotals").innerHTML = `
-    Subtotal: <b>${money(subtotal)}</b><br/>
-    Shipping: <b>${money(shipping)}</b><br/>
-    Total: <b>${money(subtotal + shipping)}</b>
+    <div class="detail-total-row"><span>Subtotal</span><b>${money(subtotal)}</b></div>
+    <div class="detail-total-row"><span>Delivery</span><b>${money(shipping)}</b></div>
+    <div class="detail-total-row detail-grand-total"><span>Total</span><b>${money(subtotal + shipping)}</b></div>
   `;
 }
 
@@ -382,6 +412,7 @@ async function saveItems() {
     upsertOrder(res.order);
     state.current = JSON.parse(JSON.stringify(res.order));
     $("detailShipping").value = res.order.shippingFee ?? 0;
+    renderDetailHeaderMeta(res.order);
     renderDetailItems();
     renderDetailTotals();
     toast("Order items saved");
@@ -423,6 +454,7 @@ async function saveStatus(sendEmail) {
     );
     upsertOrder(res.order);
     state.current = JSON.parse(JSON.stringify(res.order));
+    renderDetailHeaderMeta(res.order);
     if (res.order.status === "Cancelled") {
       $("detailStatus").disabled = true;
       $("saveItemsBtn").disabled = true;
