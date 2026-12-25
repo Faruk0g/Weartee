@@ -177,8 +177,8 @@ async function uploadProductImage(fileBuffer, contentType, extension) {
     .data.publicUrl;
 }
 
-async function deleteProduct(id, product) {
-  const image = String(product?.image || "");
+async function deleteProductImage(imageValue) {
+  const image = String(imageValue || "");
   const bucketPath = `/storage/v1/object/public/${PRODUCT_IMAGE_BUCKET}/`;
   if (image.includes(bucketPath)) {
     const objectPath = decodeURIComponent(image.split(bucketPath)[1]);
@@ -187,6 +187,10 @@ async function deleteProduct(id, product) {
       .remove([objectPath]);
     check(error, "Delete product image");
   }
+}
+
+async function deleteProduct(id, product) {
+  await deleteProductImage(product?.image);
   const { error } = await supabase.from("wt_products").delete().eq("id", id);
   check(error, "Delete product");
 }
@@ -433,6 +437,7 @@ module.exports = {
   getProduct,
   saveProduct,
   uploadProductImage,
+  deleteProductImage,
   deleteProduct,
   getUserById,
   getUserByEmail,

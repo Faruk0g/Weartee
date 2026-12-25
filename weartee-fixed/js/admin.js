@@ -11,6 +11,7 @@ const state = {
   orders: [],
   products: [],
   reviews: [],
+  editingProduct: null,
   current: null,
 };
 
@@ -572,6 +573,7 @@ function renderProducts() {
         <input type="number" min="0" step="100" data-price value="${p.price}" aria-label="${escapeHTML(p.name)} price" placeholder="Price" />
         <input type="number" min="0" step="1" data-stock value="${p.stock ?? ""}" aria-label="${escapeHTML(p.name)} stock left" placeholder="Stock left" />
         <button class="btn btn-primary" data-save>Save</button>
+        <button class="btn btn-secondary" data-edit>Edit</button>
         <button class="btn btn-danger" data-delete>Remove</button>
       </div>`;
     })
@@ -612,6 +614,12 @@ function renderProducts() {
     });
 
   $("productsGrid")
+    .querySelectorAll("[data-edit]")
+    .forEach((btn) => {
+      btn.addEventListener("click", () => openProductEdit(btn.closest(".prod-row").dataset.id));
+    });
+
+  $("productsGrid")
     .querySelectorAll("[data-delete]")
     .forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -635,6 +643,77 @@ function renderProducts() {
     });
 }
 
+function openProductEdit(id) {
+  const product = state.products.find((item) => item.id === id);
+  if (!product) return;
+  state.editingProduct = product;
+  $("editProductName").value = product.name || "";
+  $("editProductCategory").value = product.category || "tops";
+  $("editProductPrice").value = Number(product.price) || 0;
+  $("editProductStock").value = product.stock == null ? "" : product.stock;
+  $("editProductSizes").value = (product.sizes || []).join(", ");
+  $("editProductColors").value = (product.colors || []).join(", ");
+  $("editProductImage").value = product.image || "";
+  $("editProductImageFile").value = "";
+  $("editProductPreview").src = product.image || "";
+  $("productEditDialog").showModal();
+  $("editProductName").focus();
+}
+
+async function imageUploadFromFile(imageFile) {
+  if (!imageFile) return undefined;
+  if (imageFile.size > 5_000_000) {
+    throw new Error("Product photos must be 5 MB or smaller");
+  }
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Could not read that image"));
+    reader.readAsDataURL(imageFile);
+  });
+  return {
+    type: imageFile.type,
+    data: String(dataUrl).split(",")[1] || "",
+  };
+}
+
+async function saveProductEdit(event) {
+  event.preventDefault();
+  const product = state.editingProduct;
+  if (!product) return;
+  const button = $("saveProductEdit");
+  button.disabled = true;
+  try {
+    const imageFile = $("editProductImageFile").files[0];
+    const imageUpload = await imageUploadFromFile(imageFile);
+    const stockValue = $("editProductStock").value.trim();
+    const body = {
+      name: $("editProductName").value.trim(),
+      category: $("editProductCategory").value,
+      price: Number($("editProductPrice").value),
+      stock: stockValue === "" ? null : Number(stockValue),
+      sizes: $("editProductSizes").value,
+      colors: $("editProductColors").value,
+      image: $("editProductImage").value.trim(),
+      imageUpload,
+    };
+    const res = await adminApi(`/api/admin/products/${encodeURIComponent(product.id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+    const index = state.products.findIndex((item) => item.id === product.id);
+    if (index >= 0) state.products[index] = res.product;
+    $("productEditDialog").close();
+    state.editingProduct = null;
+    renderProducts();
+    toast("Product details updated on the website");
+  } catch (err) {
+    toast(err.message || "Could not update product");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function createProduct(event) {
   event.preventDefault();
   const button = $("createProductBtn");
@@ -645,22 +724,7 @@ async function createProduct(event) {
     if (!imageFile && !imageUrl) {
       throw new Error("Add a public image URL or upload a product photo");
     }
-    let imageUpload;
-    if (imageFile) {
-      if (imageFile.size > 5_000_000) {
-        throw new Error("Product photos must be 5 MB or smaller");
-      }
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("Could not read that image"));
-        reader.readAsDataURL(imageFile);
-      });
-      imageUpload = {
-        type: imageFile.type,
-        data: String(dataUrl).split(",")[1] || "",
-      };
-    }
+    const imageUpload = await imageUploadFromFile(imageFile);
     const res = await adminApi("/api/admin/products", {
       method: "POST",
       body: JSON.stringify({
@@ -773,6 +837,26 @@ function wire() {
     loadReviews().catch((e) => toast(e.message)),
   );
   $("productCreateForm").addEventListener("submit", createProduct);
+  $("productEditForm").addEventListener("submit", saveProductEdit);
+  $("cancelProductEdit").addEventListener("click", () => {
+    $("productEditDialog").close();
+    state.editingProduct = null;
+  });
+  $("productEditDialog").addEventListener("close", () => {
+    state.editingProduct = null;
+  });
+  $("editProductImageFile").addEventListener("change", () => {
+    const file = $("editProductImageFile").files[0];
+    if (!file) {
+      $("editProductPreview").src = state.editingProduct?.image || "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      $("editProductPreview").src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
 
   if (state.key) {
     tryLogin();

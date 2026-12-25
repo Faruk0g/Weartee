@@ -576,7 +576,7 @@
         align-items: end;
       }
       .prod-row {
-        grid-template-columns: minmax(150px, 1fr) 125px 115px 90px 100px;
+        grid-template-columns: minmax(150px, 1fr) 125px 115px 90px 90px 100px;
       }
       @media (max-width: 700px) {
         .product-create {
@@ -590,8 +590,61 @@
         }
         .prod-row > div,
         .prod-row [data-save],
+        .prod-row [data-edit],
         .prod-row [data-delete] {
           grid-column: 1 / -1;
+        }
+      }
+      .product-edit-dialog {
+        width: min(680px, calc(100% - 24px));
+        max-height: min(90vh, 900px);
+        overflow: auto;
+        padding: 0;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        color: var(--ink);
+        background: var(--panel);
+        box-shadow: 0 24px 80px rgba(43, 35, 32, 0.26);
+      }
+      .product-edit-dialog::backdrop {
+        background: rgba(30, 24, 22, 0.55);
+        backdrop-filter: blur(2px);
+      }
+      .product-edit-form {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 14px;
+        padding: 22px;
+      }
+      .product-edit-form h2,
+      .product-edit-form .edit-image-preview,
+      .product-edit-form .edit-product-actions {
+        grid-column: 1 / -1;
+      }
+      .product-edit-form h2 {
+        margin: 0 0 18px;
+      }
+      .product-edit-form .field-wide {
+        grid-column: 1 / -1;
+      }
+      .edit-image-preview {
+        width: 100%;
+        height: 150px;
+        margin-bottom: 14px;
+        border-radius: 12px;
+        object-fit: contain;
+        background: var(--bg);
+      }
+      .edit-product-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 6px;
+      }
+      @media (max-width: 600px) {
+        .product-edit-form {
+          grid-template-columns: 1fr;
+          padding: 18px;
         }
       }
     </style>
@@ -821,6 +874,56 @@
             <div class="prod-grid" id="productsGrid"></div>
           </div>
         </section>
+
+        <dialog id="productEditDialog" class="product-edit-dialog" aria-labelledby="editProductTitle">
+          <form id="productEditForm" class="product-edit-form">
+            <h2 id="editProductTitle">Edit product</h2>
+            <img id="editProductPreview" class="edit-image-preview" alt="Product image preview" />
+            <div class="field">
+              <label for="editProductName">Product name</label>
+              <input id="editProductName" required minlength="2" maxlength="120" />
+            </div>
+            <div class="field">
+              <label for="editProductCategory">Category</label>
+              <select id="editProductCategory" required>
+                <option value="tops">Tops</option>
+                <option value="dresses">Dresses</option>
+                <option value="sets">Two-Piece Sets</option>
+                <option value="skirts">Skirts</option>
+                <option value="bottoms">Bottoms</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="editProductPrice">Price (₦)</label>
+              <input id="editProductPrice" type="number" min="0" step="1" required />
+            </div>
+            <div class="field">
+              <label for="editProductStock">Stock (blank = untracked)</label>
+              <input id="editProductStock" type="number" min="0" step="1" />
+            </div>
+            <div class="field">
+              <label for="editProductSizes">Sizes (comma-separated)</label>
+              <input id="editProductSizes" required />
+            </div>
+            <div class="field">
+              <label for="editProductColors">Colors (comma-separated)</label>
+              <input id="editProductColors" required />
+            </div>
+            <div class="field field-wide">
+              <label for="editProductImage">Image URL</label>
+              <input id="editProductImage" type="text" required />
+            </div>
+            <div class="field field-wide">
+              <label for="editProductImageFile">Replace with uploaded photo (optional)</label>
+              <input id="editProductImageFile" type="file" accept="image/jpeg,image/png,image/webp" />
+              <small class="muted">JPEG, PNG, or WebP up to 5 MB. Leave empty to keep or use the image URL above.</small>
+            </div>
+            <div class="edit-product-actions">
+              <button class="btn btn-secondary" id="cancelProductEdit" type="button">Cancel</button>
+              <button class="btn btn-primary" id="saveProductEdit" type="submit">Save product</button>
+            </div>
+          </form>
+        </dialog>
 
         <section id="viewReviews" class="hidden">
           <div class="topbar">
